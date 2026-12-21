@@ -152,6 +152,21 @@ fn crash(i: &Incident) -> Crash {
     Crash {
         title: area.into(),
         when: local(i.restarted_at, "%-d %b, %H:%M").into(),
+        ago: ago(
+            i.restarted_at.with_timezone(&Local).date_naive(),
+            Local::now().date_naive(),
+        ),
+        day: local(i.restarted_at, "%-d %b").into(),
+        time: local(i.restarted_at, "%H:%M").into(),
+        month: local(i.restarted_at, "%B %Y").into(),
+        gap: i
+            .last_alive
+            .map_or_else(SharedString::new, |t| quiet(i.restarted_at - t)),
+        steps: match (&known, i.kind) {
+            (Some(k), _) => tries(&k.steps),
+            (None, Kind::SuddenStop) => tries(&NO_CODE),
+            _ => list(vec![]),
+        },
         long_when: local(i.restarted_at, "%A, %-d %B").into(),
         blue: i.stop_code.is_some(),
         code: i.stop_code.map(hex).unwrap_or_default(),
@@ -177,6 +192,54 @@ fn crash(i: &Incident) -> Crash {
 
 const MAX_CAUSES: usize = 5;
 
+const NO_CODE: [(&str, &str); 3] = [
+    (
+        "Check what else lost power",
+        "If the lights or your monitor went off too, it was the mains and not the PC.",
+    ),
+    (
+        "Check the heat",
+        "A PC that gets too hot can switch off without warning. Clear the dust and make sure every fan spins.",
+    ),
+    (
+        "Check the power cables",
+        "Turn the PC off at the wall first, then push the plugs in firmly at both ends.",
+    ),
+];
+
+fn tries(steps: &[(&str, &str)]) -> ModelRc<Finding> {
+    list(
+        steps
+            .iter()
+            .map(|(title, detail)| Finding {
+                tone: 0,
+                text: (*title).into(),
+                tag: (*detail).into(),
+            })
+            .collect(),
+    )
+}
+
+fn quiet(gap: TimeDelta) -> SharedString {
+    match gap.num_minutes() {
+        ..=1 => "quiet for about a minute".into(),
+        n @ 2..=119 => format!("quiet for up to {n} min").into(),
+        n @ 120..=2879 => format!("quiet for up to {} hours", n / 60 + 1).into(),
+        n => format!("quiet for up to {} days", n / 1440 + 1).into(),
+    }
+}
+
+fn ago(then: NaiveDate, today: NaiveDate) -> SharedString {
+    match (today - then).num_days() {
+        ..=0 => "Today".into(),
+        1 => "Yesterday".into(),
+        n @ 2..=13 => format!("{n} days ago").into(),
+        n @ 14..=59 => format!("{} weeks ago", n / 7).into(),
+        n @ 60..=729 => format!("{} months ago", n / 30).into(),
+        n => format!("{} years ago", n / 365).into(),
+    }
+}
+
 fn causes(incidents: &[Incident]) -> Vec<Cause> {
     let mut out: Vec<Cause> = Vec::new();
     for (n, i) in incidents.iter().enumerate() {
@@ -201,9 +264,9 @@ fn causes(incidents: &[Incident]) -> Vec<Cause> {
             ..rest[0].clone()
         });
     }
-    let top = out.iter().map(|c| c.count).max().unwrap_or(1) as f32;
+    let all = incidents.len().max(1) as f32;
     for c in &mut out {
-        c.share = c.count as f32 / top;
+        c.share = c.count as f32 / all;
     }
     out
 }
@@ -396,9 +459,11 @@ pub fn show_codes(ui: &App, codes: &[Explanation], query: &str) {
             query.is_empty()
                 || format!("0x{:x}", c.code).contains(&query)
                 || format!("0x{:08x}", c.code) == query
+                || c.area.to_lowercase().replace(' ', "_").contains(&query)
                 || c.name.is_some_and(|n| n.to_lowercase().contains(&query))
         })
         .map(|(n, c)| CodeRow {
+            area: c.area.into(),
             code: hex(c.code),
             name: c.name.unwrap_or("Unknown code").into(),
             index: n as i32,
@@ -422,16 +487,7 @@ pub fn show_code(ui: &App, codes: &[Explanation], index: usize) {
         }
         .into(),
         summary: c.summary.into(),
-        steps: list(
-            c.steps
-                .iter()
-                .map(|(title, detail)| Finding {
-                    tone: 0,
-                    text: (*title).into(),
-                    tag: (*detail).into(),
-                })
-                .collect(),
-        ),
+        steps: tries(&c.steps),
         docs: c.docs.as_deref().unwrap_or_default().into(),
         index: index as i32,
     });

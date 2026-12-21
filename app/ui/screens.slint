@@ -1,14 +1,14 @@
 import { Icons } from "icons.slint";
 import { Theme, Icon, Arrow, Tap, Button, Look, Tray, Card, Head, Headline, Rolling, StopCode, Scroller } from "parts.slint";
 
+export struct Finding { tone: int, text: string, tag: string }
 export struct Day { blue: int, stops: int, caption: string, label: string, crash: int }
-export struct Crash { title: string, when: string, long-when: string, blue: bool, code: string, name: string, summary: string, last-alive: string, back-on: string, area: string, docs: string }
+export struct Crash { title: string, when: string, ago: string, day: string, time: string, month: string, gap: string, steps: [Finding], long-when: string, blue: bool, code: string, name: string, summary: string, last-alive: string, back-on: string, area: string, docs: string }
 export struct Cause { name: string, count: int, share: float, blue: bool, crash: int }
 export struct Hour { count: int, name: string, caption: string, crash: int }
 export struct Fit { code: string, when: string, fits: bool, crash: int }
-export struct Finding { tone: int, text: string, tag: string }
 export struct Fix { title: string, detail: string, guide: [string], button: string, note: string, done: bool, verified: bool }
-export struct CodeRow { code: string, name: string, index: int }
+export struct CodeRow { area: string, code: string, name: string, index: int }
 export struct CodeDetail { code: string, name: string, area: string, sub: string, summary: string, steps: [Finding], docs: string, index: int }
 
 export global Data {
@@ -189,7 +189,7 @@ component Gauge {
         VerticalLayout {
             alignment: center;
             opacity: spot < 0 ? 1 : 0;
-            animate opacity { duration: 140ms; }
+            animate opacity { duration: spot < 0 ? 160ms : 0ms; }
             HorizontalLayout {
                 alignment: center;
                 Rolling { value: Data.matching; size: 38px; }
@@ -201,7 +201,7 @@ component Gauge {
             alignment: center;
             spacing: 3px;
             opacity: spot < 0 ? 0 : 1;
-            animate opacity { duration: 140ms; }
+            animate opacity { duration: spot < 0 ? 0ms : 160ms; }
             HorizontalLayout { alignment: center; StopCode { code: Data.fits[last].code; size: 27px; } }
             Text { text: Data.fits[last].fits ? "Fits" : "Doesn't fit"; color: Data.fits[last].fits ? Theme.blue : Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
             Text { text: Data.fits[last].when; color: Theme.soft; font-size: 12.5px; horizontal-alignment: center; }
@@ -232,146 +232,218 @@ component Key {
     }
 }
 
-component Lit {
-    in property <length> ring: 12px;
-    out property <bool> hover: touch.has-hover;
-    touch := TouchArea { }
-    Rectangle {
-        x: -10px;
-        width: root.width + 20px;
-        height: root.height;
-        border-radius: ring;
-        background: touch.has-hover ? Theme.lift : Theme.clear;
-        animate background { duration: 140ms; }
-    }
-}
-
-component FindingRow {
-    in property <Finding> item;
-    lit := Lit { width: root.width; height: root.height; }
-    HorizontalLayout {
-        spacing: 13px;
-        padding-top: 9px;
-        padding-bottom: 9px;
-        VerticalLayout { padding-top: 5px; alignment: start; Rectangle {
-            property <color> tone: item.tone == 0 ? Theme.blue : item.tone == 1 ? Theme.amber : Theme.grey-bar;
-            width: 9px;
-            height: 9px;
-            Rectangle { width: lit.hover ? 17px : 9px; height: self.width; border-radius: self.width / 2; background: tone.with-alpha(0.28); animate width { duration: 180ms; easing: ease-out; } }
-            Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: tone; }
-        } }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 3px;
-            Text { text: item.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-            if item.tag != "": Text { text: item.tag; color: Theme.soft; font-size: 12.5px; wrap: word-wrap; }
-        }
-    }
-}
-
-component CrashRow inherits Tap {
+component RecentRow inherits Tap {
     in property <Crash> item;
     in property <bool> on;
-    in property <bool> go;
     label: item.title + ", " + item.when;
     height: 56px;
-    ring: 15px;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 34px;
-                height: 34px;
-                border-radius: 17px;
-                background: on || (item.blue && root.hover) ? Theme.blue : item.blue ? Theme.blue-wash : root.hover ? Theme.soft : Theme.pill;
-                animate background { duration: 150ms; }
-                Icon { size: 17px; glyph: item.blue ? Icons.monitor : Icons.bolt; tint: on || (item.blue && root.hover) ? #ffffff : item.blue ? Theme.blue : root.hover ? Theme.bg : Theme.soft; }
+    ring: 16px;
+    Rectangle {
+        border-radius: 16px;
+        background: on ? (root.hover ? Theme.blue-lift : Theme.blue-wash) : root.hover ? Theme.lift : Theme.tile;
+        animate background { duration: 140ms; }
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 17px;
+                    background: on || (item.blue && root.hover) ? Theme.blue : item.blue ? Theme.blue-wash : root.hover ? Theme.soft : Theme.pill;
+                    animate background { duration: 140ms; }
+                    Icon { size: 17px; glyph: item.blue ? Icons.monitor : Icons.bolt; tint: on || (item.blue && root.hover) ? #ffffff : item.blue ? Theme.blue : root.hover ? Theme.bg : Theme.soft; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { text: item.title; color: Theme.text; font-size: 14px; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if item.code != "": StopCode { code: item.code; size: 12px; }
+                    Text { text: item.ago; color: Theme.soft; font-size: 12.5px; horizontal-stretch: 1; overflow: elide; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                horizontal-stretch: 0;
+                Text { text: item.day; color: Theme.text; font-family: "PM Mono"; font-size: 13px; vertical-alignment: center; }
+                Text { text: item.time; color: Theme.soft; font-family: "PM Mono"; font-size: 13px; vertical-alignment: center; }
             }
         }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 1px;
-            Text { text: item.title; color: Theme.text; font-size: 14px; overflow: elide; }
-            Text { text: item.when; color: Theme.soft; font-size: 12.5px; overflow: elide; }
-        }
-        if item.code != "": VerticalLayout { alignment: center; StopCode { code: item.code; } }
-        if go: VerticalLayout { alignment: center; Arrow { nudge: root.hover; tint: root.hover ? Theme.text : Theme.soft; } }
     }
 }
 
-component CrashList {
-    in property <[Crash]> rows;
-    in property <int> at: -1;
-    in property <bool> go;
-    callback picked(int);
-    property <int> spot: -1;
-    property <int> last;
-    height: max(0, rows.length) * 60px - 4px;
-    vertical-stretch: 0;
-    if at >= 0: Rectangle {
-        y: at * 60px;
-        height: 56px;
-        border-radius: 15px;
-        background: Theme.blue-wash;
-        animate y { duration: 220ms; easing: ease-out; }
+component Label {
+    in property <string> text;
+    in property <bool> later;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-top: later ? 12px : 5px;
+        padding-bottom: 7px;
+        Text { text: root.text; color: Theme.soft; font-size: 12.5px; }
     }
-    glow := Rectangle {
-        y: last * 60px;
-        height: 56px;
-        border-radius: 15px;
-        opacity: spot >= 0 ? 1 : 0;
-        background: last == at ? Theme.blue-lift : Theme.lift;
-        animate opacity { duration: 160ms; }
-        animate background { duration: 160ms; }
+}
+
+component Evidence {
+    in property <Finding> item;
+    in property <bool> first;
+    in property <bool> later;
+    property <color> tone: item.tone == 0 ? Theme.blue : item.tone == 1 ? Theme.amber : Theme.grey-bar;
+    VerticalLayout {
+        if first: Label { text: item.tag; later: root.later; }
+        Rectangle {
+            border-radius: 16px;
+            background: touch.has-hover ? Theme.lift : Theme.tile;
+            animate background { duration: 140ms; }
+            touch := TouchArea { }
+            HorizontalLayout {
+                padding: 13px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 13px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 3px;
+                        height: touch.has-hover ? 24px : 16px;
+                        border-radius: 1.5px;
+                        background: tone;
+                        animate height { duration: 180ms; easing: ease-out; }
+                    }
+                }
+                Text { text: item.text; color: Theme.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+        }
     }
-    for r[i] in rows: CrashRow {
-        x: 0px;
-        y: i * 60px;
-        width: root.width;
-        item: r;
-        on: i == at;
-        go: root.go;
-        changed hover => { if self.hover { last = i; spot = i; } else if spot == i { spot = -1; } }
-        clicked => { root.picked(i); }
+}
+
+component Try {
+    in property <Finding> item;
+    in property <int> number;
+    Rectangle {
+        border-radius: 16px;
+        background: touch.has-hover ? Theme.lift : Theme.tile;
+        animate background { duration: 140ms; }
+        touch := TouchArea { }
+        HorizontalLayout {
+            padding: 13px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 14px;
+            VerticalLayout { alignment: start; Text { text: number; color: touch.has-hover ? Theme.blue : Theme.soft; font-family: "PM Mono"; font-size: 14px; animate color { duration: 140ms; } } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text { text: item.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                Text { text: item.tag; color: Theme.soft; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+component Tries {
+    in property <[Finding]> steps;
+    VerticalLayout {
+        spacing: 6px;
+        if steps.length > 0: Label { text: "What to try"; }
+        for s[i] in steps: Try { item: s; number: i + 1; }
+    }
+}
+
+component Flatline {
+    in property <Crash> c;
+    property <float> grow;
+    init => { grow = 1; }
+    animate grow { duration: Theme.motion ? 1300ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    Rectangle {
+        border-radius: 16px;
+        background: touch.has-hover ? Theme.lift : Theme.tile;
+        animate background { duration: 140ms; }
+        touch := TouchArea { }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                Text { text: c.last-alive; color: Theme.text; font-family: "PM Mono"; font-size: 20px; }
+                Text { text: c.gap; color: Theme.soft; font-size: 12.5px; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: c.back-on; color: Theme.text; font-family: "PM Mono"; font-size: 20px; }
+            }
+            strip := Rectangle {
+                height: 34px;
+                property <int> marks: max(1, floor((self.width + 4px) / 7px));
+                for i in strip.marks: Rectangle {
+                    property <float> at: (i + 0.5) / strip.marks;
+                    property <float> alive: at < 0.34 ? 1 - pow(at / 0.34, 4) : at > 0.66 ? 1 - pow((1 - at) / 0.34, 4) : 0;
+                    property <float> beat: 0.35 + 0.65 * abs(sin(i * 97deg));
+                    property <float> late: max(0, min(1, grow * 1.8 - at * 0.8));
+                    x: i * 7px;
+                    width: 3px;
+                    height: 4px + 30px * alive * beat * late;
+                    border-radius: 1.5px;
+                    background: alive > 0.05 ? Theme.blue : Theme.nub;
+                }
+            }
+            HorizontalLayout {
+                Text { text: "Last known running"; color: Theme.soft; font-size: 12.5px; horizontal-stretch: 1; }
+                Text { text: "Back on"; color: Theme.soft; font-size: 12.5px; }
+            }
+        }
     }
 }
 
 component Causes {
     property <int> spot: -1;
     property <float> grow;
+    property <int> marks: floor(max(80px, self.width - 274px) / 7px);
+    property <length> each: self.height / max(1, Data.causes.length);
     init => { grow = 1; }
-    animate grow { duration: Theme.motion ? 900ms : 0ms; easing: ease-out; }
-    VerticalLayout {
-        spacing: 2px;
-        for s[i] in Data.causes: Tap {
-            height: 38px;
-            ring: 10px;
-            label: s.name + ", " + s.count;
-            opacity: spot < 0 || spot == i ? 1 : 0.45;
-            animate opacity { duration: 160ms; }
-            changed hover => { if self.hover { spot = i; } else if spot == i { spot = -1; } }
-            clicked => { Data.crash-at = s.crash; Data.go(1); }
-            VerticalLayout {
-                alignment: center;
-                spacing: 6px;
-                HorizontalLayout {
-                    Text { text: s.name; color: Theme.text; font-size: 13.5px; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
-                    Text { text: s.count; color: spot == i ? Theme.text : Theme.soft; font-family: "PM Mono"; font-size: 13px; }
-                }
+    animate grow { duration: Theme.motion ? 1200ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    min-height: Data.causes.length * 42px;
+    vertical-stretch: 1;
+    for s[i] in Data.causes: Tap {
+        x: 0px;
+        y: i * each;
+        width: root.width;
+        height: each;
+        ring: 14px;
+        label: s.name + ", " + s.count;
+        changed hover => { if self.hover { spot = i; } else if spot == i { spot = -1; } }
+        clicked => { Data.crash-at = s.crash; Data.go(1); }
+        Rectangle {
+            x: 0px;
+            y: 2px;
+            width: parent.width;
+            height: parent.height - 4px;
+            border-radius: 14px;
+            background: spot == i ? Theme.lift : Theme.clear;
+            animate background { duration: 140ms; }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 14px;
+                Text { text: s.name; color: Theme.text; font-size: 14px; overflow: elide; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
                 Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: Theme.nub;
-                    Rectangle {
-                        x: 0px;
-                        width: max(6px, parent.width * s.share * grow);
-                        border-radius: 3px;
-                        background: s.blue ? Theme.blue : Theme.grey-bar;
+                    width: marks * 7px - 4px;
+                    for n in marks: Rectangle {
+                        property <bool> lit: n < max(1, round(s.share * marks)) && n < grow * marks;
+                        x: n * 7px;
+                        width: 3px;
+                        height: spot == i ? 20px : 14px;
+                        border-radius: 1.5px;
+                        background: !lit ? Theme.nub : s.blue ? Theme.blue : Theme.grey-bar;
+                        animate height { duration: 180ms; easing: ease-out; }
                     }
+                }
+                HorizontalLayout {
+                    width: 46px;
+                    alignment: end;
+                    Text { text: s.count; color: Theme.text; font-family: "PM Mono"; font-size: 15px; vertical-alignment: center; }
+                    Text { text: "/" + Data.total; color: Theme.soft; font-family: "PM Mono"; font-size: 13px; vertical-alignment: center; }
                 }
             }
         }
@@ -396,7 +468,7 @@ component Hours {
         height: 42px;
         alignment: start;
         opacity: spot < 0 ? 1 : 0;
-        animate opacity { duration: 120ms; }
+        animate opacity { duration: spot < 0 ? 160ms : 0ms; }
         if Data.hours-most > 0: Rolling { value: Data.hours-most; size: 30px; }
         if Data.hours-most > 0: VerticalLayout { alignment: end; padding-bottom: 8px; Text { text: "/" + Data.total; color: Theme.soft; font-family: "PM Mono"; font-size: 17px; } }
         VerticalLayout { alignment: end; padding-bottom: 9px; padding-left: Data.hours-most > 0 ? 11px : 0px; Text { text: Data.hours-note; color: Theme.soft; font-size: 13.5px; } }
@@ -408,7 +480,7 @@ component Hours {
         height: 42px;
         alignment: start;
         opacity: spot < 0 ? 0 : 1;
-        animate opacity { duration: 120ms; }
+        animate opacity { duration: spot < 0 ? 0ms : 160ms; }
         VerticalLayout { alignment: center; Text { text: Data.hours[last].name; color: Theme.text; font-family: "PM Mono"; font-size: 30px; } }
         VerticalLayout { alignment: end; padding-bottom: 8px; Text { text: ":00"; color: Theme.soft; font-family: "PM Mono"; font-size: 17px; } }
         VerticalLayout { alignment: end; padding-bottom: 9px; padding-left: 11px; Text { text: Data.hours[last].caption; color: Data.hours[last].count > 0 ? Theme.text : Theme.soft; font-size: 13.5px; } }
@@ -591,7 +663,12 @@ export component Overview inherits Scroller {
                 horizontal-stretch: 1;
                 width: (root.width - 98px) * 0.44;
                 Head { glyph: Icons.layers; title: "What went wrong"; sub: "By type"; }
-                Card { pad: 18px; Causes { } }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    vertical-stretch: 1;
+                    VerticalLayout { padding: 12px; Causes { } }
+                }
             }
             Tray {
                 horizontal-stretch: 1;
@@ -610,38 +687,20 @@ export component Overview inherits Scroller {
                 horizontal-stretch: 1;
                 width: (root.width - 98px) * 0.44;
                 Head { glyph: Icons.history; title: "Latest crashes"; sub: "Newest first"; }
-                Card { pad: 10px; gap: 4px;
-                    CrashList { rows: Data.latest; go: true; picked(i) => { Data.crash-at = i; Data.go(1); } }
-                }
+                Card { pad: 10px; gap: 6px; for r[i] in Data.latest: RecentRow { item: r; clicked => { Data.crash-at = i; Data.go(1); } } }
             }
             Tray {
                 horizontal-stretch: 1;
                 Head { glyph: Icons.shield; title: "Why we think so"; sub: "From your own crash history"; }
-                Card { pad: 16px; for f in Data.findings: FindingRow { item: f; } }
+                Card { pad: 10px; gap: 6px; for f[i] in Data.findings: Evidence { item: f; later: i > 0; first: i == 0 || Data.findings[i - 1].tag != f.tag; } }
             }
         }
         if Data.set-aside.length > 0: Tray {
             Head { glyph: Icons.eye; title: "Set aside"; sub: "Looks bad, but isn't the cause"; }
-            Card { pad: 16px; for t in Data.set-aside: FindingRow { item: { tone: 2, text: t, tag: "" }; } }
+            Card { pad: 10px; gap: 6px; for t in Data.set-aside: Evidence { item: { tone: 2, text: t, tag: "" }; } }
         }
         night := Night { seen: night.absolute-position.y < root.absolute-position.y + root.height; }
         HorizontalLayout { alignment: center; Credit { } }
-    }
-}
-
-component Fact {
-    in property <string> name;
-    in property <string> value;
-    lit := Lit { width: root.width; height: root.height; }
-    VerticalLayout {
-        Rectangle { height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            padding-top: 11px;
-            padding-bottom: 11px;
-            spacing: 12px;
-            Text { text: name; color: lit.hover ? Theme.text : Theme.soft; font-size: 13.5px; }
-            Text { text: value; color: Theme.text; font-size: 13.5px; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
-        }
     }
 }
 
@@ -667,33 +726,38 @@ export component Crashes {
                     background: Theme.card;
                     border-radius: 22px;
                     clip: true;
-                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 10px; gap: 4px; inset: 16px;
-                        CrashList { rows: Data.crashes; at: Data.crash-at; picked(i) => { Data.crash-at = i; } }
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 10px; gap: 6px; inset: 16px;
+                        for r[i] in Data.crashes: VerticalLayout {
+                            if i == 0 || Data.crashes[i - 1].month != r.month: Label { text: r.month; later: i > 0; }
+                            RecentRow { item: r; on: i == Data.crash-at; clicked => { Data.crash-at = i; } }
+                        }
                     }
                 }
             }
             Tray {
-                Head { glyph: c.blue ? Icons.monitor : Icons.bolt; title: c.blue ? "Blue screen" : c.title; sub: c.long-when; }
+                Head { glyph: c.blue ? Icons.monitor : Icons.bolt; title: c.title; sub: c.long-when; }
                 Rectangle {
                     background: Theme.card;
                     border-radius: 22px;
                     clip: true;
-                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 22px; inset: 16px;
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 10px; inset: 16px;
+                        property <int> shown: Data.crash-at;
+                        changed shown => { self.top(); }
                         VerticalLayout {
                             spacing: 14px;
-                            if c.blue: VerticalLayout {
-                                spacing: 2px;
-                                StopCode { code: c.code; size: 42px; }
-                                Text { text: c.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
-                            }
-                            if !c.blue: Text { text: "No error code"; color: Theme.text; font-family: "PM Display"; font-size: 28px; letter-spacing: -0.6px; }
-                            Text { text: c.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
                             VerticalLayout {
-                                Fact { name: "Last known running"; value: c.last-alive; }
-                                Fact { name: "Back on"; value: c.back-on; }
-                                if c.blue: Fact { name: "Area"; value: c.area; }
+                                padding: 12px;
+                                padding-bottom: 4px;
+                                spacing: 6px;
+                                if c.blue: StopCode { code: c.code; size: 42px; }
+                                if c.blue: Text { text: c.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
+                                if !c.blue: Text { text: "No error code"; color: Theme.text; font-family: "PM Display"; font-size: 30px; letter-spacing: -0.7px; }
+                                Rectangle { height: 4px; }
+                                Text { text: c.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
                             }
-                            if c.docs != "": HorizontalLayout { alignment: start; Button { label: "Microsoft's page"; clicked => { Data.open-docs(c.docs); } } }
+                            Flatline { c: root.c; }
+                            Tries { steps: c.steps; }
+                            if c.docs != "": HorizontalLayout { alignment: start; padding-left: 6px; padding-bottom: 8px; Button { label: "Microsoft's page"; clicked => { Data.open-docs(c.docs); } } }
                         }
                     }
                 }
@@ -709,7 +773,7 @@ component FixRow {
     property <bool> busy: Data.fix-busy == index;
     Rectangle {
         border-radius: 18px;
-        background: open || head.hover ? Theme.lift : Theme.clear;
+        background: open || head.hover || check.hover ? Theme.lift : Theme.tile;
         animate background { duration: 150ms; }
         VerticalLayout {
             HorizontalLayout {
@@ -743,7 +807,7 @@ component FixRow {
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 2px;
-                            Text { text: item.title; color: item.done ? Theme.soft : Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                            Text { text: item.title; color: item.done ? Theme.soft : Theme.text; font-size: 15px; wrap: word-wrap; }
                             Text { text: item.detail; color: Theme.soft; font-size: 13.5px; wrap: word-wrap; }
                         }
                         VerticalLayout { alignment: center; Text { text: item.verified ? "Already on" : open ? "Hide" : "Show me how"; color: item.verified ? Theme.green : head.hover ? Theme.text : Theme.soft; font-size: 13px; } }
@@ -783,71 +847,75 @@ export component Fixes inherits Scroller {
             size: 29px;
         }
         if Data.fixes.length > 0: Tray {
-            Head { glyph: Icons.checklist; title: "Your fixes"; sub: Data.fixes-done + " of " + Data.fixes.length + " done"; }
-            Card { pad: 10px; gap: 4px; for f[i] in Data.fixes: FixRow { item: f; index: i; } }
-        }
-        Tray {
-            HorizontalLayout {
+            VerticalLayout {
                 padding: 18px;
-                spacing: 18px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    alignment: center;
-                    Text { text: "Not getting anywhere?"; color: Theme.text; font-size: 14.5px; }
-                    Text { text: "Paste everything we know into any AI chat. It will take you through one step at a time."; color: Theme.soft; font-size: 13.5px; wrap: word-wrap; }
+                padding-bottom: 16px;
+                spacing: 4px;
+                Text { text: "Your fixes"; color: Theme.text; font-size: 14.5px; }
+                HorizontalLayout {
+                    spacing: 26px;
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        alignment: start;
+                        Rolling { value: Data.fixes-done; }
+                        VerticalLayout { alignment: end; padding-bottom: 8px; Text { text: "/" + Data.fixes.length; color: Theme.soft; font-family: "PM Mono"; font-size: 19px; } }
+                        VerticalLayout { alignment: end; padding-bottom: 10px; padding-left: 11px; Text { text: Data.fixes-done == Data.fixes.length ? "all done" : "done"; color: Theme.soft; font-size: 13.5px; } }
+                    }
+                    meter := Rectangle {
+                        horizontal-stretch: 1;
+                        property <int> marks: max(1, floor((self.width + 4px) / 7px));
+                        property <float> fill: Data.fixes-done / max(1, Data.fixes.length) * grow;
+                        property <float> grow;
+                        init => { grow = 1; }
+                        animate fill { duration: Theme.motion ? 700ms : 0ms; easing: ease-out; }
+                        for i in meter.marks: Rectangle { x: i * 7px; y: 14px; width: 3px; height: 18px; border-radius: 1.5px; background: i < meter.fill * meter.marks - 0.01 ? Theme.green : Theme.nub; }
+                    }
                 }
-                VerticalLayout { alignment: center; Button { label: Data.copied ? "Copied" : "Copy for AI"; done: Data.copied; arrow: !Data.copied; clicked => { Data.copy(); } } }
             }
+            Card { pad: 10px; gap: 6px; for f[i] in Data.fixes: FixRow { item: f; index: i; } }
         }
+        Night { seen: false; }
     }
 }
 
 component CodeList {
-    property <length> each: 46px;
-    property <int> spot: -1;
-    property <int> last;
+    property <length> each: 62px;
     property <int> first: max(0, floor(-list.content-y / each));
     list := Flickable {
         interactive: false;
-        content-height: max(self.height, Data.codes-found * each + 6px);
+        content-height: max(self.height, Data.codes-found * each + 4px);
         content-width: self.width;
-        glow := Rectangle {
-            x: 0px;
-            y: last * each;
-            width: parent.width - 14px;
-            height: 42px;
-            border-radius: 13px;
-            opacity: spot >= 0 && last < Data.codes-found ? 1 : 0;
-            background: Theme.lift;
-            animate opacity { duration: 140ms; }
-        }
         for n in ceil(list.height / each) + 1: Rectangle {
             property <int> at: first + n;
             property <CodeRow> item: Data.codes[at];
+            property <bool> on: item.index == Data.code.index;
             y: at * each;
             height: each;
             visible: at < Data.codes-found;
             tap := Tap {
                 enabled: at < Data.codes-found;
-                ring: 13px;
+                ring: 16px;
                 label: "0x" + item.code + " " + item.name;
                 width: parent.width - 14px;
-                height: 42px;
+                height: 56px;
                 x: 0px;
                 y: 0px;
-                changed hover => { if self.hover { last = at; spot = at; } else if spot == at { spot = -1; } }
                 clicked => { Data.pick-code(item.index); }
                 Rectangle {
-                    border-radius: 13px;
-                    background: item.index == Data.code.index ? (tap.hover ? Theme.blue-lift : Theme.blue-wash) : Theme.blue-wash.with-alpha(0);
-                    animate background { duration: 100ms; }
+                    border-radius: 16px;
+                    background: on ? (tap.hover ? Theme.blue-lift : Theme.blue-wash) : tap.hover ? Theme.lift : Theme.tile;
                     HorizontalLayout {
-                        padding-left: 14px;
-                        padding-right: 14px;
+                        padding-left: 16px;
+                        padding-right: 16px;
                         spacing: 14px;
-                        VerticalLayout { alignment: center; width: 92px; StopCode { code: item.code; } }
-                        Text { text: item.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text { text: item.area; color: Theme.text; font-size: 14px; overflow: elide; }
+                            Text { text: item.name; color: Theme.soft; font-family: "PM Mono"; font-size: 11.5px; overflow: elide; }
+                        }
+                        VerticalLayout { alignment: center; StopCode { code: item.code; size: 14px; } }
                     }
                 }
             }
@@ -879,7 +947,7 @@ export component Codes {
             vertical-stretch: 1;
             Tray {
                 width: (root.width - 98px) * 0.5;
-                Head { glyph: Icons.book; title: "Library"; sub: Data.codes-found + (Data.codes-found == 1 ? " code" : " codes"); }
+                Head { glyph: Icons.book; title: "Library"; sub: "Every stop code we know"; }
                 Rectangle {
                     background: Theme.card;
                     border-radius: 22px;
@@ -920,6 +988,10 @@ export component Codes {
                                             edited => { Data.search(self.text); rows.top(); }
                                         }
                                     }
+                                    HorizontalLayout {
+                                        Text { text: Data.codes-found; color: Theme.text; font-family: "PM Mono"; font-size: 13px; vertical-alignment: center; }
+                                        Text { text: "/" + Data.known-codes; color: Theme.soft; font-family: "PM Mono"; font-size: 13px; vertical-alignment: center; }
+                                    }
                                 }
                             }
                         }
@@ -934,14 +1006,22 @@ export component Codes {
                     background: Theme.card;
                     border-radius: 22px;
                     clip: true;
-                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 22px; inset: 16px;
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 10px; inset: 16px;
+                        property <int> shown: Data.code.index;
+                        changed shown => { self.top(); }
                         VerticalLayout {
-                            spacing: 12px;
-                            StopCode { code: Data.code.code; size: Data.code.code.character-count > 6 ? 32px : 42px; }
-                            Text { text: Data.code.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
-                            Text { text: Data.code.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
-                            VerticalLayout { for s in Data.code.steps: FindingRow { item: s; } }
-                            if Data.code.docs != "": HorizontalLayout { alignment: start; Button { label: "Microsoft's page"; clicked => { Data.open-docs(Data.code.docs); } } }
+                            spacing: 14px;
+                            VerticalLayout {
+                                padding: 12px;
+                                padding-bottom: 4px;
+                                spacing: 6px;
+                                StopCode { code: Data.code.code; size: Data.code.code.character-count > 6 ? 32px : 42px; }
+                                Text { text: Data.code.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
+                                Rectangle { height: 4px; }
+                                Text { text: Data.code.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
+                            }
+                            Tries { steps: Data.code.steps; }
+                            if Data.code.docs != "": HorizontalLayout { alignment: start; padding-left: 6px; padding-bottom: 8px; Button { label: "Microsoft's page"; clicked => { Data.open-docs(Data.code.docs); } } }
                         }
                     }
                 }

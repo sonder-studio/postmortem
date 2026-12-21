@@ -156,6 +156,8 @@ fn draw_every_screen() {
                     if dark { "dark" } else { "light" }
                 ));
                 if screen == 0 || screen == 2 {
+                    s.wheel(-420.);
+                    s.shot(&format!("{w}-{dark}-{screen}-mid"));
                     s.wheel(-5000.);
                     s.shot(&format!(
                         "{w}-{}-{screen}-end",
@@ -181,7 +183,7 @@ fn draw_every_screen() {
     // Clicks and typing reach the right things. Nothing here saves or copies.
     let data = ui.global::<Data>();
     assert_eq!(ui.get_screen(), 1);
-    s.click(300., 250.);
+    s.click(300., 300.);
     assert_eq!(data.get_crash_at(), 0);
     s.shortcut('4');
     assert_eq!(ui.get_screen(), 3);
@@ -231,7 +233,7 @@ fn draw_every_screen() {
     s.at(290., 460.);
     s.shot("line-hover");
     s.wheel(-420.);
-    s.at(200., 435.);
+    s.at(200., 355.);
     s.shot("graphs-causes");
     s.at(1070., 360.);
     s.shot("graphs-hours");
