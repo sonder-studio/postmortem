@@ -770,6 +770,8 @@ component FixRow {
     in property <Fix> item;
     in property <int> index;
     property <bool> open: Data.fix-open == index;
+    property <float> shown: open ? 1 : 0;
+    animate shown { duration: Theme.motion ? 340ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     property <bool> busy: Data.fix-busy == index;
     Rectangle {
         border-radius: 18px;
@@ -810,11 +812,40 @@ component FixRow {
                             Text { text: item.title; color: item.done ? Theme.soft : Theme.text; font-size: 15px; wrap: word-wrap; }
                             Text { text: item.detail; color: Theme.soft; font-size: 13.5px; wrap: word-wrap; }
                         }
-                        VerticalLayout { alignment: center; Text { text: item.verified ? "Already on" : open ? "Hide" : "Show me how"; color: item.verified ? Theme.green : head.hover ? Theme.text : Theme.soft; font-size: 13px; } }
+                        if item.verified: VerticalLayout { alignment: center; Text { text: "Already on"; color: Theme.green; font-size: 13px; } }
+                        Rectangle {
+                            width: 84px;
+                            property <color> ink: head.hover ? Theme.text : Theme.soft;
+                            animate ink { duration: 140ms; }
+                            Text { x: 0px; width: 66px; y: (parent.height - self.height) / 2 - shown * 8px; opacity: max(0, 1 - shown * 2); text: "Show"; color: ink; font-size: 13px; horizontal-alignment: right; }
+                            Text { x: 0px; width: 66px; y: (parent.height - self.height) / 2 + (1 - shown) * 8px; opacity: max(0, shown * 2 - 1); text: "Hide"; color: ink; font-size: 13px; horizontal-alignment: right; }
+                            Path {
+                                x: 73px;
+                                width: 10px;
+                                height: 6px;
+                                viewbox-width: 10;
+                                viewbox-height: 6;
+                                stroke: ink;
+                                stroke-width: 1.4px;
+                                stroke-line-cap: round;
+                                MoveTo { x: 1; y: 1 + 4 * shown; }
+                                LineTo { x: 5; y: 5 - 4 * shown; }
+                                LineTo { x: 9; y: 1 + 4 * shown; }
+                            }
+                        }
                     }
                 }
             }
-            if open: VerticalLayout {
+            Rectangle {
+                height: body.preferred-height * shown;
+                clip: true;
+                visible: shown > 0;
+                body := VerticalLayout {
+                x: 0px;
+                y: (shown - 1) * 14px;
+                width: parent.width;
+                height: self.preferred-height;
+                opacity: shown;
                 padding-left: 54px;
                 padding-right: 18px;
                 padding-bottom: 18px;
@@ -828,8 +859,9 @@ component FixRow {
                 if item.button != "": HorizontalLayout {
                     padding-top: 5px;
                     alignment: start;
-                    Button { look: Look.solid; enabled: !busy; arrow: !busy; label: busy ? "Waiting for Windows" : item.button; clicked => { Data.run-fix(index); } }
+                    Button { look: Look.solid; enabled: open && !busy; arrow: !busy; label: busy ? "Waiting for Windows" : item.button; clicked => { Data.run-fix(index); } }
                 }
+            }
             }
         }
     }

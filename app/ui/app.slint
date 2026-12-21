@@ -36,7 +36,6 @@ component NavTab inherits Tap {
     in property <bool> on;
     in property <bool> wide;
     in property <Glyph> glyph;
-    in property <int> badge;
     property <color> ink: on || root.hover ? Theme.text : Theme.soft;
     animate ink { duration: 160ms; }
     ring: 17px;
@@ -48,16 +47,6 @@ component NavTab inherits Tap {
         spacing: 7px;
         if wide: VerticalLayout { alignment: center; Icon { size: 16px; glyph: root.glyph; tint: on ? Theme.blue : ink; } }
         Text { text: root.label; color: ink; font-size: 14px; vertical-alignment: center; }
-        if badge > 0: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 18px;
-                height: 18px;
-                border-radius: 9px;
-                background: Theme.blue;
-                Text { text: badge; color: #ffffff; font-size: 11px; font-weight: 600; }
-            }
-        }
     }
 }
 
@@ -247,7 +236,7 @@ export component App inherits Window {
                             padding: 4px;
                             n0 := NavTab { wide: nav.wide; glyph: Icons.monitor; label: "Overview"; on: root.screen == 0; changed hover => { nav.over(0, self.hover); } clicked => { root.screen = 0; } }
                             n1 := NavTab { wide: nav.wide; glyph: Icons.history; label: "Crashes"; on: root.screen == 1; changed hover => { nav.over(1, self.hover); } clicked => { root.screen = 1; } }
-                            n2 := NavTab { wide: nav.wide; glyph: Icons.checklist; label: "Fixes"; badge: Data.fixes.length - Data.fixes-done; on: root.screen == 2; changed hover => { nav.over(2, self.hover); } clicked => { root.screen = 2; } }
+                            n2 := NavTab { wide: nav.wide; glyph: Icons.checklist; label: "Fixes"; on: root.screen == 2; changed hover => { nav.over(2, self.hover); } clicked => { root.screen = 2; } }
                             n3 := NavTab { wide: nav.wide; glyph: Icons.book; label: "Codes"; on: root.screen == 3; changed hover => { nav.over(3, self.hover); } clicked => { root.screen = 3; } }
                             n4 := NavTab { wide: nav.wide; glyph: Icons.chat; label: "Hand off"; on: root.screen == 4; changed hover => { nav.over(4, self.hover); } clicked => { root.screen = 4; } }
                         }

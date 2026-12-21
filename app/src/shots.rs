@@ -205,6 +205,13 @@ fn draw_every_screen() {
     data.set_fix_open(1);
     s.at(60., 100.);
     s.shot("fix-guide");
+    s.mark.set(CLOCK.load(Ordering::Relaxed));
+    data.set_fix_open(2);
+    for ms in [60, 140, 240] {
+        s.step(ms);
+        s.save(&format!("fold-{ms}"), &s.draw());
+    }
+    s.shot("fold-done");
     data.set_fix_open(0);
     s.at(140., 440.);
     s.shot("fix-hover");
