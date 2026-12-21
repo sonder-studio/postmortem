@@ -1,0 +1,51 @@
+[package]
+name = "postmortem-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Finds out why your PC crashed"
+
+[[bin]]
+name = "Postmortem"
+path = "src/main.rs"
+
+[dependencies]
+engine = { path = "../crates/engine" }
+collect = { path = "../crates/collect" }
+diagnose = { path = "../crates/diagnose" }
+knowledge = { path = "../crates/knowledge" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = "1"
+raw-window-handle = "0.6"
+# Drawn on the CPU: a few MB of memory instead of a browser or a graphics context.
+slint = { version = "1.19", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "renderer-software",
+  "software-renderer-path",
+  "software-renderer-systemfonts",
+  "accessibility",
+  "raw-window-handle-06",
+] }
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+png = "0.17"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"

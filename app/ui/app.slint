@@ -1,0 +1,302 @@
+import "../assets/PMText.ttf";
+import "../assets/PMTextBold.ttf";
+import "../assets/PMDisplay.ttf";
+import "../assets/PMMono.ttf";
+import { Glyph, Icons } from "icons.slint";
+import { Theme, Icon, Tap, Button, Look, Headline } from "parts.slint";
+import { Data, Overview, Crashes, Fixes, Codes, Handoff } from "screens.slint";
+export { Theme, Data }
+
+component Light inherits Tap {
+    in property <color> tint;
+    in property <bool> show;
+    in property <string> mark;
+    width: 22px;
+    height: 28px;
+    ring: 11px;
+    Rectangle {
+        width: 14px; height: 14px; border-radius: 7px;
+        background: root.pressed ? tint.darker(25%) : tint;
+        Path { visible: show; width: 6px; height: 6px; viewbox-width: 6; viewbox-height: 6; stroke: #00000099; stroke-width: 1.4px; stroke-line-cap: round; commands: mark; }
+    }
+}
+
+component Tab inherits Tap {
+    in property <bool> on;
+    ring: 17px;
+    height: 34px;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text { text: root.label; color: on || root.hover ? Theme.text : Theme.soft; animate color { duration: 140ms; } font-size: 14px; vertical-alignment: center; }
+    }
+}
+
+component NavTab inherits Tap {
+    in property <bool> on;
+    in property <bool> wide;
+    in property <Glyph> glyph;
+    in property <int> badge;
+    property <color> ink: on || root.hover ? Theme.text : Theme.soft;
+    animate ink { duration: 160ms; }
+    ring: 17px;
+    height: 34px;
+    accessible-item-selected: on;
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        spacing: 7px;
+        if wide: VerticalLayout { alignment: center; Icon { size: 16px; glyph: root.glyph; tint: on ? Theme.blue : ink; } }
+        Text { text: root.label; color: ink; font-size: 14px; vertical-alignment: center; }
+        if badge > 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: Theme.blue;
+                Text { text: badge; color: #ffffff; font-size: 11px; font-weight: 600; }
+            }
+        }
+    }
+}
+
+component ThemeButton inherits Tap {
+    label: Theme.dark ? "Switch to light" : "Switch to dark";
+    width: 38px;
+    height: 38px;
+    ring: 19px;
+    property <color> ink: root.hover ? Theme.text : Theme.soft;
+    Rectangle {
+        border-radius: 19px;
+        background: root.pressed ? Theme.pill-hover : root.hover ? Theme.pill : Theme.pill.with-alpha(0);
+        animate background { duration: 150ms; }
+        Path {
+            width: 18px;
+            height: 18px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: ink;
+            stroke-width: 1.6px;
+            stroke-line-cap: round;
+            commands: Theme.dark
+                ? "M16.5 12A4.5 4.5 0 1 1 7.5 12A4.5 4.5 0 1 1 16.5 12ZM12 2L12 3.5M12 20.5L12 22M2 12L3.5 12M20.5 12L22 12M4.9 4.9L6 6M18 18L19.1 19.1M4.9 19.1L6 18M18 6L19.1 4.9"
+                : "M20.5 14.2A8.8 8.8 0 1 1 9.8 3.5A7 7 0 0 0 20.5 14.2Z";
+        }
+    }
+}
+
+component ScanButton inherits Tap {
+    in property <bool> busy;
+    in property <bool> fresh;
+    property <duration> clock: busy ? animation-tick() : 0ms;
+    label: busy ? "Scanning" : fresh ? "Up to date" : "Scan now";
+    enabled: !busy;
+    ring: 19px;
+    width: 128px;
+    height: 38px;
+    Rectangle {
+        y: root.pressed ? 1px : 0px;
+        border-radius: 19px;
+        background: @linear-gradient(180deg, #7489ff 0%, #3a50ff 55%, #2a3ff0 100%);
+        drop-shadow-color: #3a50ff.with-alpha(root.hover || busy ? 0.55 : 0.0);
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 2px;
+        animate drop-shadow-color { duration: 200ms; }
+        Rectangle { width: 100%; height: 100%; border-radius: 19px; background: #ffffff; opacity: root.hover ? 0.14 : 0; animate opacity { duration: 150ms; } }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            if !fresh || busy: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 16px; height: 16px;
+                    for i in 4: Rectangle {
+                        property <float> wave: 0.5 + 0.5 * sin((clock / 1ms) * 0.55deg - i * 62deg);
+                        x: i * 4.4px;
+                        width: 2.6px;
+                        border-radius: 1.3px;
+                        height: busy ? 5px + 11px * wave : root.hover ? (i == 0 ? 7px : i == 1 ? 11px : i == 2 ? 16px : 9px) : (i == 3 ? 6px : 13px);
+                        animate height { duration: busy ? 0ms : 180ms; easing: ease-out; }
+                        y: (parent.height - self.height) / 2;
+                        background: #ffffff;
+                    }
+                }
+            }
+            if fresh && !busy: VerticalLayout { alignment: center; Path { width: 12px; height: 10px; viewbox-width: 11; viewbox-height: 9; stroke: #ffffff; stroke-width: 1.9px; stroke-line-cap: round; commands: "M1 4.8L4 7.8L10 1.2"; } }
+            Text { text: root.label; color: #ffffff; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        }
+    }
+}
+
+export component App inherits Window {
+    title: "Postmortem";
+    icon: @image-url("../assets/logo.png");
+    no-frame: true;
+    resize-border-width: 6px;
+    min-width: 920px;
+    min-height: 620px;
+    preferred-width: 1180px;
+    preferred-height: 800px;
+    background: Theme.bg;
+    default-font-family: "PM Text";
+    default-font-size: 14px;
+
+    in-out property <int> screen;
+    in property <bool> scanning;
+    in property <bool> fresh;
+    in property <bool> ready;
+    in property <string> failure;
+    in property <string> notice;
+    callback scan();
+    callback theme(bool);
+    callback minimize();
+    callback zoom();
+    callback quit();
+    callback dismiss();
+    forward-focus: keys;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if e.text == Key.F5 || (e.modifiers.control && e.text == "r") {
+                root.scan();
+                return accept;
+            }
+            if e.modifiers.control && !e.modifiers.alt && e.text.to-float() >= 1 && e.text.to-float() <= 5 {
+                root.screen = e.text.to-float() - 1;
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+        Rectangle {
+            height: 58px;
+            WindowMoveArea { TouchArea { double-clicked => { root.zoom(); } } }
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                padding-left: 16px;
+                padding-right: 20px;
+                HorizontalLayout {
+                    width: 226px;
+                    spacing: 12px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        lights := Rectangle {
+                            width: 66px;
+                            height: 28px;
+                            property <bool> show: a.hover || b.hover || c.hover;
+                            a := Light { x: 0px; label: "Close"; tint: #ff5f57; show: lights.show; mark: "M1 1L5 5M5 1L1 5"; clicked => { root.quit(); } }
+                            b := Light { x: 22px; label: "Minimize"; tint: #febc2e; show: lights.show; mark: "M0.6 3L5.4 3"; clicked => { root.minimize(); } }
+                            c := Light { x: 44px; label: "Maximize"; tint: #28c840; show: lights.show; mark: "M3 0.6L3 5.4M0.6 3L5.4 3"; clicked => { root.zoom(); } }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: 6px;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            Image { source: @image-url("../assets/logo.png"); width: 26px; height: 26px; image-rendering: smooth; }
+                            Rectangle { width: 27px; height: 27px; border-radius: 7.5px; border-width: 1px; border-color: Theme.dark ? #ffffff2e : transparent; }
+                        }
+                    }
+                    Text { text: "postmortem"; color: Theme.text; font-size: 14.5px; font-weight: 600; vertical-alignment: center; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    nav := Rectangle {
+                        horizontal-stretch: 0;
+                        height: 42px;
+                        border-radius: 21px;
+                        background: Theme.tray;
+                        property <int> spot: -1;
+                        property <int> last;
+                        property <bool> wide: root.width >= 1080px;
+                        pure function left(n: int) -> length { n == 0 ? n0.x : n == 1 ? n1.x : n == 2 ? n2.x : n == 3 ? n3.x : n4.x }
+                        pure function span(n: int) -> length { n == 0 ? n0.width : n == 1 ? n1.width : n == 2 ? n2.width : n == 3 ? n3.width : n4.width }
+                        function over(n: int, on: bool) { if on { last = n; spot = n; } else if spot == n { spot = -1; } }
+                        Rectangle {
+                            x: nav.left(nav.last);
+                            width: nav.span(nav.last);
+                            height: 34px;
+                            border-radius: 17px;
+                            background: Theme.pill;
+                            opacity: nav.spot >= 0 && nav.spot != root.screen ? 0.6 : 0;
+                            animate opacity { duration: 160ms; }
+                        }
+                        Rectangle {
+                            x: nav.left(root.screen);
+                            width: nav.span(root.screen);
+                            height: 34px;
+                            border-radius: 17px;
+                            background: Theme.dark ? #2b2e36 : #ffffff;
+                            drop-shadow-blur: 8px;
+                            drop-shadow-offset-y: 1px;
+                            drop-shadow-color: Theme.dark ? #00000066 : #0000001f;
+                            animate x, width { duration: 260ms; easing: ease-out; }
+                        }
+                        HorizontalLayout {
+                            padding: 4px;
+                            n0 := NavTab { wide: nav.wide; glyph: Icons.monitor; label: "Overview"; on: root.screen == 0; changed hover => { nav.over(0, self.hover); } clicked => { root.screen = 0; } }
+                            n1 := NavTab { wide: nav.wide; glyph: Icons.history; label: "Crashes"; on: root.screen == 1; changed hover => { nav.over(1, self.hover); } clicked => { root.screen = 1; } }
+                            n2 := NavTab { wide: nav.wide; glyph: Icons.checklist; label: "Fixes"; badge: Data.fixes.length - Data.fixes-done; on: root.screen == 2; changed hover => { nav.over(2, self.hover); } clicked => { root.screen = 2; } }
+                            n3 := NavTab { wide: nav.wide; glyph: Icons.book; label: "Codes"; on: root.screen == 3; changed hover => { nav.over(3, self.hover); } clicked => { root.screen = 3; } }
+                            n4 := NavTab { wide: nav.wide; glyph: Icons.chat; label: "Hand off"; on: root.screen == 4; changed hover => { nav.over(4, self.hover); } clicked => { root.screen = 4; } }
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                HorizontalLayout {
+                    width: 226px;
+                    spacing: 12px;
+                    alignment: end;
+                    VerticalLayout { alignment: center; ThemeButton { clicked => { root.theme(!Theme.dark); } } }
+                    VerticalLayout { alignment: center; ScanButton { busy: root.scanning; fresh: root.fresh; clicked => { root.scan(); } } }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        }
+        if root.notice != "": Rectangle {
+            background: Theme.tray;
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 40px;
+                padding-right: 26px;
+                spacing: 14px;
+                Text { text: root.notice; color: Theme.text; font-size: 13.5px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Tab { label: "Dismiss"; clicked => { root.dismiss(); } } }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            property <length> rise;
+            property <int> page: root.ready ? root.screen : -1;
+            changed page => { enter.running = false; rise = 14px; enter.running = Theme.motion; if !Theme.motion { rise = 0px; } }
+            enter := Timer { interval: 1ms; running: false; triggered => { self.running = false; rise = 0px; } }
+            animate rise { duration: enter.running ? 0ms : 420ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            if !root.ready && root.failure == "": Image { source: @image-url("../assets/logo.png"); width: 48px; height: 48px; }
+            if !root.ready && root.failure != "": VerticalLayout {
+                padding: 40px;
+                spacing: 24px;
+                alignment: start;
+                Headline { lead: "Couldn't read your crash history."; rest: root.failure; }
+                HorizontalLayout { alignment: start; Button { look: Look.solid; label: "Try again"; clicked => { root.scan(); } } }
+            }
+            if root.ready && root.screen == 0: Overview { x: 0px; y: rise; width: parent.width; height: parent.height; }
+            if root.ready && root.screen == 1: Crashes { x: 0px; y: rise; width: parent.width; height: parent.height; }
+            if root.ready && root.screen == 2: Fixes { x: 0px; y: rise; width: parent.width; height: parent.height; }
+            if root.ready && root.screen == 3: Codes { x: 0px; y: rise; width: parent.width; height: parent.height; }
+            if root.ready && root.screen == 4: Handoff { x: 0px; y: rise; width: parent.width; height: parent.height; }
+        }
+    }
+    }
+}

@@ -1,0 +1,980 @@
+import { Icons } from "icons.slint";
+import { Theme, Icon, Arrow, Tap, Button, Look, Tray, Card, Head, Headline, Rolling, StopCode, Scroller } from "parts.slint";
+
+export struct Day { blue: int, stops: int, caption: string, label: string, crash: int }
+export struct Crash { title: string, when: string, long-when: string, blue: bool, code: string, name: string, summary: string, last-alive: string, back-on: string, area: string, docs: string }
+export struct Cause { name: string, count: int, share: float, blue: bool, crash: int }
+export struct Hour { count: int, name: string, caption: string, crash: int }
+export struct Fit { code: string, when: string, fits: bool, crash: int }
+export struct Finding { tone: int, text: string, tag: string }
+export struct Fix { title: string, detail: string, guide: [string], button: string, note: string, done: bool, verified: bool }
+export struct CodeRow { code: string, name: string, index: int }
+export struct CodeDetail { code: string, name: string, area: string, sub: string, summary: string, steps: [Finding], docs: string, index: int }
+
+export global Data {
+    in property <string> headline;
+    in property <string> detail;
+    in property <string> confidence;
+    in property <int> matching;
+    in property <int> blue-count;
+    in property <int> stop-count;
+    in property <int> total;
+    in property <int> known-codes;
+    in property <[Day]> days;
+    in property <int> tallest: 1;
+    in property <string> per-bar;
+    in property <[Cause]> causes;
+    in property <[Fit]> fits;
+    in property <[Hour]> hours;
+    in property <[float]> wave;
+    in property <int> hours-most;
+    in property <string> hours-note;
+    in property <[Crash]> crashes;
+    in property <[Crash]> latest;
+    in property <string> since;
+    in property <[Finding]> findings;
+    in property <[string]> set-aside;
+    in property <[Fix]> fixes;
+    in property <int> fixes-done;
+    in property <int> fix-busy: -1;
+    in-out property <int> fix-open;
+    in-out property <int> crash-at;
+    in property <[CodeRow]> codes;
+    in property <int> codes-found;
+    in property <CodeDetail> code;
+    in property <string> handoff;
+    in property <bool> copied;
+    pure callback trace([Day], int, float, float, int) -> string;
+    callback copy();
+    callback toggle-fix(int);
+    callback run-fix(int);
+    callback search(string);
+    callback pick-code(int);
+    callback open-docs(string);
+    callback open-author();
+    callback go(int);
+}
+
+component Chart {
+    out property <string> caption: spot >= 0 ? Data.days[spot].caption : Data.per-bar;
+    in property <int> pick: -1;
+    property <int> spot: -1;
+    property <int> last;
+    property <int> count: Data.days.length;
+    property <length> plot: 150px;
+    property <length> step: self.width / max(1, count - 1);
+    property <float> grow;
+    init => { grow = 1; }
+    animate grow { duration: Theme.motion ? 1300ms : 0ms; easing: cubic-bezier(0.4, 0, 0.1, 1); }
+    pure function up(n: int) -> length { plot - 6px - (plot - 22px) * n / max(1, Data.tallest) }
+    height: 184px;
+    vertical-stretch: 0;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width * grow;
+        height: plot;
+        clip: true;
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: plot;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: Data.trace(Data.days, 2, self.width / 1px, self.height / 1px, Data.tallest);
+            fill: @linear-gradient(180deg, Theme.blue.with-alpha(0.34) 0%, Theme.blue.with-alpha(0) 100%);
+            opacity: max(0, grow * 2 - 1) * (pick == 1 ? 0.2 : 1);
+        }
+        Path {
+            x: -1.3px / 2;
+            y: -1.3px / 2;
+            width: root.width + 1.3px;
+            height: plot + 1.3px;
+            viewbox-width: root.width / 1px;
+            viewbox-height: plot / 1px;
+            commands: Data.trace(Data.days, 1, root.width / 1px, plot / 1px, Data.tallest);
+            stroke: pick == 1 ? Theme.text : Theme.soft;
+            opacity: pick == 0 ? 0.2 : 1;
+            animate opacity, stroke { duration: 180ms; }
+            stroke-width: 1.3px;
+            stroke-dash-array: [2px, 4px];
+        }
+        Path {
+            x: -2px / 2;
+            y: -2px / 2;
+            width: root.width + 2px;
+            height: plot + 2px;
+            viewbox-width: root.width / 1px;
+            viewbox-height: plot / 1px;
+            commands: Data.trace(Data.days, 0, root.width / 1px, plot / 1px, Data.tallest);
+            stroke: Theme.blue;
+            opacity: pick == 1 ? 0.2 : 1;
+            animate opacity { duration: 180ms; }
+            stroke-width: 2px;
+            stroke-line-join: round;
+        }
+    }
+    Rectangle { x: 0px; y: plot; height: 1px; background: Theme.line; }
+    marker := Rectangle {
+        x: last * step;
+        width: 0px;
+        y: 0px;
+        height: plot;
+        opacity: spot >= 0 ? 1 : 0;
+        animate opacity { duration: 140ms; }
+        animate x { duration: self.opacity > 0.05 ? 160ms : 0ms; easing: ease-out; }
+        Rectangle { x: -0.5px; width: 1px; height: 100%; background: Theme.soft; opacity: 0.5; }
+        Rectangle {
+            x: -5px;
+            y: up(Data.days[last].blue) - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.blue;
+            border-width: 2px;
+            border-color: Theme.card;
+            animate y { duration: 160ms; easing: ease-out; }
+        }
+    }
+    for d[i] in Data.days: TouchArea {
+        x: max(0px, (i - 0.5) * step);
+        width: min(root.width, (i + 0.5) * step) - self.x;
+        y: 0px;
+        height: plot;
+        mouse-cursor: d.crash >= 0 ? MouseCursor.pointer : MouseCursor.default;
+        changed has-hover => { if self.has-hover { last = i; spot = i; } else if spot == i { spot = -1; } }
+        clicked => { if d.crash >= 0 { Data.crash-at = d.crash; Data.go(1); } }
+    }
+    for d[i] in Data.days: Text {
+        visible: mod(count - 1 - i, 2) == 0;
+        x: max(0px, min(root.width - self.width, i * step - self.width / 2));
+        y: plot + 14px;
+        text: d.label;
+        color: spot == i ? Theme.text : Theme.soft;
+        font-size: 12px;
+    }
+}
+
+component Gauge {
+    property <int> parts: Data.fits.length;
+    property <int> spot: -1;
+    property <int> last;
+    property <float> grow;
+    init => { grow = 1; }
+    animate grow { duration: Theme.motion ? 1200ms : 0ms; easing: ease-out; }
+    height: 214px;
+    dial := Rectangle {
+        width: 210px;
+        height: 210px;
+        Rectangle { width: 158px; height: 158px; border-radius: 79px; border-width: 1px; border-color: Theme.line; opacity: spot < 0 ? 1 : 0; animate opacity { duration: 180ms; } }
+        for i in 60: Path {
+            property <int> part: floor(i * parts / 60);
+            property <bool> lit: parts > 0 && spot == part;
+            property <bool> on: parts > 0 && Data.fits[part].fits && i < grow * 60;
+            property <float> inner: lit ? 78 : 87;
+            animate inner { duration: 180ms; easing: ease-out; }
+            width: 210px;
+            height: 210px;
+            viewbox-width: 210;
+            viewbox-height: 210;
+            stroke: on ? Theme.blue : lit ? Theme.soft : Theme.nub;
+            stroke-width: 3px;
+            stroke-line-cap: round;
+            opacity: spot < 0 || lit ? 1 : 0.35;
+            animate opacity { duration: 180ms; }
+            MoveTo { x: 105 + 100 * sin(i * 6deg); y: 105 - 100 * cos(i * 6deg); }
+            LineTo { x: 105 + inner * sin(i * 6deg); y: 105 - inner * cos(i * 6deg); }
+        }
+        VerticalLayout {
+            alignment: center;
+            opacity: spot < 0 ? 1 : 0;
+            animate opacity { duration: 140ms; }
+            HorizontalLayout {
+                alignment: center;
+                Rolling { value: Data.matching; size: 38px; }
+                VerticalLayout { alignment: end; padding-bottom: 11px; Text { text: "/" + Data.blue-count; color: Theme.soft; font-family: "PM Mono"; font-size: 20px; } }
+            }
+            Text { text: "blue screens fit"; color: Theme.soft; font-size: 13px; horizontal-alignment: center; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            opacity: spot < 0 ? 0 : 1;
+            animate opacity { duration: 140ms; }
+            HorizontalLayout { alignment: center; StopCode { code: Data.fits[last].code; size: 27px; } }
+            Text { text: Data.fits[last].fits ? "Fits" : "Doesn't fit"; color: Data.fits[last].fits ? Theme.blue : Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+            Text { text: Data.fits[last].when; color: Theme.soft; font-size: 12.5px; horizontal-alignment: center; }
+        }
+        aim := TouchArea {
+            property <float> dx: self.mouse-x / 1px - 105;
+            property <float> dy: 105 - self.mouse-y / 1px;
+            property <float> far: sqrt(dx * dx + dy * dy);
+            property <float> turn: mod(atan2(dx, dy) / 1deg + 360, 360) / 360;
+            property <int> over: self.has-hover && parts > 0 && far > 62 && far < 110 ? min(parts - 1, floor(turn * parts)) : -1;
+            mouse-cursor: over >= 0 ? MouseCursor.pointer : MouseCursor.default;
+            changed over => { if over >= 0 { last = over; } spot = over; }
+            clicked => { if over >= 0 { Data.crash-at = Data.fits[over].crash; Data.go(1); } }
+        }
+    }
+}
+
+component Key {
+    in property <bool> dotted;
+    in property <color> tint;
+    in property <string> text;
+    out property <bool> hover: touch.has-hover;
+    touch := TouchArea { }
+    HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout { alignment: center; Rectangle { width: 14px; height: 2px; for k in dotted ? 3 : 1: Rectangle { x: k * 6px; width: dotted ? 2px : 14px; height: 2px; border-radius: 1px; background: tint; } } }
+        Text { text: root.text; color: hover ? Theme.text : Theme.soft; font-size: 13px; animate color { duration: 150ms; } }
+    }
+}
+
+component Lit {
+    in property <length> ring: 12px;
+    out property <bool> hover: touch.has-hover;
+    touch := TouchArea { }
+    Rectangle {
+        x: -10px;
+        width: root.width + 20px;
+        height: root.height;
+        border-radius: ring;
+        background: touch.has-hover ? Theme.lift : Theme.clear;
+        animate background { duration: 140ms; }
+    }
+}
+
+component FindingRow {
+    in property <Finding> item;
+    lit := Lit { width: root.width; height: root.height; }
+    HorizontalLayout {
+        spacing: 13px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        VerticalLayout { padding-top: 5px; alignment: start; Rectangle {
+            property <color> tone: item.tone == 0 ? Theme.blue : item.tone == 1 ? Theme.amber : Theme.grey-bar;
+            width: 9px;
+            height: 9px;
+            Rectangle { width: lit.hover ? 17px : 9px; height: self.width; border-radius: self.width / 2; background: tone.with-alpha(0.28); animate width { duration: 180ms; easing: ease-out; } }
+            Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: tone; }
+        } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text { text: item.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+            if item.tag != "": Text { text: item.tag; color: Theme.soft; font-size: 12.5px; wrap: word-wrap; }
+        }
+    }
+}
+
+component CrashRow inherits Tap {
+    in property <Crash> item;
+    in property <bool> on;
+    in property <bool> go;
+    label: item.title + ", " + item.when;
+    height: 56px;
+    ring: 15px;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: on || (item.blue && root.hover) ? Theme.blue : item.blue ? Theme.blue-wash : root.hover ? Theme.soft : Theme.pill;
+                animate background { duration: 150ms; }
+                Icon { size: 17px; glyph: item.blue ? Icons.monitor : Icons.bolt; tint: on || (item.blue && root.hover) ? #ffffff : item.blue ? Theme.blue : root.hover ? Theme.bg : Theme.soft; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: item.title; color: Theme.text; font-size: 14px; overflow: elide; }
+            Text { text: item.when; color: Theme.soft; font-size: 12.5px; overflow: elide; }
+        }
+        if item.code != "": VerticalLayout { alignment: center; StopCode { code: item.code; } }
+        if go: VerticalLayout { alignment: center; Arrow { nudge: root.hover; tint: root.hover ? Theme.text : Theme.soft; } }
+    }
+}
+
+component CrashList {
+    in property <[Crash]> rows;
+    in property <int> at: -1;
+    in property <bool> go;
+    callback picked(int);
+    property <int> spot: -1;
+    property <int> last;
+    height: max(0, rows.length) * 60px - 4px;
+    vertical-stretch: 0;
+    if at >= 0: Rectangle {
+        y: at * 60px;
+        height: 56px;
+        border-radius: 15px;
+        background: Theme.blue-wash;
+        animate y { duration: 220ms; easing: ease-out; }
+    }
+    glow := Rectangle {
+        y: last * 60px;
+        height: 56px;
+        border-radius: 15px;
+        opacity: spot >= 0 ? 1 : 0;
+        background: last == at ? Theme.blue-lift : Theme.lift;
+        animate opacity { duration: 160ms; }
+        animate background { duration: 160ms; }
+    }
+    for r[i] in rows: CrashRow {
+        x: 0px;
+        y: i * 60px;
+        width: root.width;
+        item: r;
+        on: i == at;
+        go: root.go;
+        changed hover => { if self.hover { last = i; spot = i; } else if spot == i { spot = -1; } }
+        clicked => { root.picked(i); }
+    }
+}
+
+component Causes {
+    property <int> spot: -1;
+    property <float> grow;
+    init => { grow = 1; }
+    animate grow { duration: Theme.motion ? 900ms : 0ms; easing: ease-out; }
+    VerticalLayout {
+        spacing: 2px;
+        for s[i] in Data.causes: Tap {
+            height: 38px;
+            ring: 10px;
+            label: s.name + ", " + s.count;
+            opacity: spot < 0 || spot == i ? 1 : 0.45;
+            animate opacity { duration: 160ms; }
+            changed hover => { if self.hover { spot = i; } else if spot == i { spot = -1; } }
+            clicked => { Data.crash-at = s.crash; Data.go(1); }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                HorizontalLayout {
+                    Text { text: s.name; color: Theme.text; font-size: 13.5px; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    Text { text: s.count; color: spot == i ? Theme.text : Theme.soft; font-family: "PM Mono"; font-size: 13px; }
+                }
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.nub;
+                    Rectangle {
+                        x: 0px;
+                        width: max(6px, parent.width * s.share * grow);
+                        border-radius: 3px;
+                        background: s.blue ? Theme.blue : Theme.grey-bar;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Hours {
+    property <int> spot: -1;
+    property <int> last;
+    property <float> grow;
+    property <length> step: self.width / max(1, Data.wave.length);
+    property <length> floor-y: self.height - 26px;
+    property <length> tall: floor-y - 52px;
+    init => { grow = 1; }
+    animate grow { duration: Theme.motion ? 1300ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    min-height: 186px;
+    vertical-stretch: 1;
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: 42px;
+        alignment: start;
+        opacity: spot < 0 ? 1 : 0;
+        animate opacity { duration: 120ms; }
+        if Data.hours-most > 0: Rolling { value: Data.hours-most; size: 30px; }
+        if Data.hours-most > 0: VerticalLayout { alignment: end; padding-bottom: 8px; Text { text: "/" + Data.total; color: Theme.soft; font-family: "PM Mono"; font-size: 17px; } }
+        VerticalLayout { alignment: end; padding-bottom: 9px; padding-left: Data.hours-most > 0 ? 11px : 0px; Text { text: Data.hours-note; color: Theme.soft; font-size: 13.5px; } }
+    }
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: 42px;
+        alignment: start;
+        opacity: spot < 0 ? 0 : 1;
+        animate opacity { duration: 120ms; }
+        VerticalLayout { alignment: center; Text { text: Data.hours[last].name; color: Theme.text; font-family: "PM Mono"; font-size: 30px; } }
+        VerticalLayout { alignment: end; padding-bottom: 8px; Text { text: ":00"; color: Theme.soft; font-family: "PM Mono"; font-size: 17px; } }
+        VerticalLayout { alignment: end; padding-bottom: 9px; padding-left: 11px; Text { text: Data.hours[last].caption; color: Data.hours[last].count > 0 ? Theme.text : Theme.soft; font-size: 13.5px; } }
+    }
+    for level[i] in Data.wave: Rectangle {
+        property <length> mid: (i + 0.5) * step;
+        property <float> late: max(0, min(1, grow * 1.7 - 0.7 * i / Data.wave.length));
+        property <float> near: touch.has-hover ? max(0, 1 - abs((touch.mouse-x - mid) / 58px)) : 0;
+        animate near { duration: 140ms; easing: ease-out; }
+        x: round((mid - 1.5px) / 1px) * 1px;
+        width: 3px;
+        height: 8px + (tall - 8px) * level * late + 13px * near * near;
+        y: floor-y - self.height;
+        border-radius: 1.5px;
+        background: level > 0.04 ? Theme.blue.mix(Theme.blue-mid, max(0.25, min(1, level * 1.3 + near))) : Theme.nub.mix(Theme.soft, 1 - near * 0.7);
+    }
+    touch := TouchArea {
+        property <int> over: self.has-hover ? max(0, min(23, floor(self.mouse-x / self.width * 24))) : -1;
+        y: 44px;
+        height: floor-y - 44px;
+        mouse-cursor: over >= 0 && Data.hours[over].crash >= 0 ? MouseCursor.pointer : MouseCursor.default;
+        changed over => { if over >= 0 { last = over; } spot = over; }
+        clicked => { if over >= 0 && Data.hours[over].crash >= 0 { Data.crash-at = Data.hours[over].crash; Data.go(1); } }
+    }
+    HorizontalLayout {
+        x: 0px;
+        y: floor-y + 9px;
+        width: root.width;
+        height: 17px;
+        alignment: space-between;
+        for a in ["00:00", "06:00", "12:00", "18:00", "24:00"]: Text { text: a; color: Theme.soft; font-size: 12px; }
+    }
+}
+
+component Credit inherits Tap {
+    label: "Made with love by kua8, open GitHub";
+    ring: 16px;
+    clicked => { Data.open-author(); }
+    Rectangle {
+        border-radius: 16px;
+        background: root.hover ? Theme.lift : Theme.clear;
+        animate background { duration: 150ms; }
+        HorizontalLayout {
+            padding: 7px;
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 6px;
+            Text { text: "Made with"; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+            Rectangle {
+                width: 16px;
+                Path {
+                    width: root.hover ? 16px : 12px;
+                    height: self.width;
+                    animate width { duration: 260ms; easing: ease-out-back; }
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    fill: #ff4d6d;
+                    commands: "M12 21.2C5.2 16.2 2 12.6 2 8.6C2 5.5 4.4 3.2 7.3 3.2C9.2 3.2 10.9 4.1 12 5.7C13.1 4.1 14.8 3.2 16.7 3.2C19.6 3.2 22 5.5 22 8.6C22 12.6 18.8 16.2 12 21.2Z";
+                }
+            }
+            Text { text: "by"; color: Theme.soft; font-size: 13px; vertical-alignment: center; }
+            Text { text: "kua8"; color: root.hover ? Theme.blue : Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; animate color { duration: 150ms; } }
+        }
+    }
+}
+
+component Beam {
+    in property <image> shape;
+    in property <color> tint;
+    in property <float> strength;
+    in property <float> at;
+    in property <length> sway;
+    in property <float> wide: 1;
+    in property <float> phase;
+    in property <float> clock;
+    in property <length> pull;
+    x: 0px;
+    width: 100%;
+    height: 100%;
+    Image {
+        x: root.width * at - self.width / 2 + sway * sin(clock * 1deg + phase * 1deg) + pull;
+        y: 0px;
+        width: 420px * wide;
+        height: root.height;
+        image-fit: fill;
+        source: shape;
+        colorize: tint;
+        opacity: strength * (0.82 + 0.18 * sin(clock * 1.7deg + phase * 1deg));
+    }
+}
+
+component Night {
+    in property <bool> seen;
+    property <float> clock;
+    property <length> pull: touch.has-hover ? (touch.mouse-x - root.width / 2) * 0.09 : 0px;
+    animate pull { duration: 700ms; easing: ease-out; }
+    Timer { interval: 33ms; running: seen && Theme.motion; triggered => { if !Theme.away() { clock += 0.9; } } }
+    Rectangle {
+        border-radius: 28px;
+        background: #030308;
+        clip: true;
+        touch := TouchArea { }
+        Beam { shape: @image-url("../assets/beam-left.png"); tint: #5c70be; strength: 0.5; at: 0.47; sway: 40px; wide: 1.1; phase: 0; clock: clock; pull: pull * 0.4; }
+        Beam { shape: @image-url("../assets/beam-right.png"); tint: #1c30c8; strength: 0.8; at: 0.88; sway: 60px; wide: 1.3; phase: 200; clock: clock; pull: pull * 0.7; }
+        Beam { shape: @image-url("../assets/beam-right.png"); tint: #2f45ff; strength: 0.95; at: 0.72; sway: 70px; wide: 1.5; phase: 90; clock: clock; pull: pull; }
+        Beam { shape: @image-url("../assets/beam-right.png"); tint: #cdd7ff; strength: 0.9; at: 0.6; sway: 55px; wide: 0.75; phase: 300; clock: clock; pull: pull * 1.6; }
+        VerticalLayout {
+            padding: 34px;
+            spacing: 22px;
+            Headline { lead: "Stuck? Take it to any AI"; rest: "with the facts already written."; ink: #ffffff; faint: #c3c8da; size: 28px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                Button { look: Look.light; label: Data.copied ? "Copied" : "Copy for AI"; done: Data.copied; arrow: !Data.copied; clicked => { Data.copy(); } }
+                Button { look: Look.light; label: "Read it first"; clicked => { Data.go(4); } }
+            }
+        }
+    }
+}
+
+export component Overview inherits Scroller {
+    pad: 0px;
+    VerticalLayout {
+        padding: 40px;
+        padding-right: 26px;
+        padding-top: 30px;
+        spacing: 20px;
+        Headline { lead: Data.headline; rest: Data.detail; size: root.width > 1080px ? 34px : 29px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            padding-bottom: 8px;
+            if Data.fixes.length > 0: Button { label: "Start fixing"; look: Look.solid; clicked => { Data.go(2); } }
+            if Data.total > 0: Button { label: "See every crash"; clicked => { Data.go(1); } }
+        }
+        HorizontalLayout {
+            spacing: 18px;
+            Tray {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 18px;
+                    padding-bottom: 14px;
+                    spacing: 4px;
+                    vertical-stretch: 0;
+                    Text { text: "Crashes"; color: Theme.text; font-size: 14.5px; }
+                    HorizontalLayout {
+                        spacing: 18px;
+                        Rolling { value: Data.total; }
+                        HorizontalLayout {
+                            alignment: end;
+                            horizontal-stretch: 1;
+                            spacing: 18px;
+                            VerticalLayout { alignment: end; padding-bottom: 6px; blues := Key { tint: Theme.blue; text: Data.blue-count + (Data.blue-count == 1 ? " blue screen" : " blue screens"); } }
+                            VerticalLayout { alignment: end; padding-bottom: 6px; stops := Key { dotted: true; tint: Theme.soft; text: Data.stop-count + (Data.stop-count == 1 ? " sudden stop" : " sudden stops"); } }
+                        }
+                    }
+                }
+                Card {
+                    Text { text: chart.caption; color: Theme.soft; font-size: 13px; overflow: elide; }
+                    Rectangle { height: 10px; }
+                    chart := Chart { pick: blues.hover ? 0 : stops.hover ? 1 : -1; }
+                }
+            }
+            Tray {
+                width: 290px;
+                VerticalLayout {
+                    padding: 18px;
+                    padding-bottom: 14px;
+                    vertical-stretch: 0;
+                    spacing: 4px;
+                    Text { text: "How sure we are"; color: Theme.text; font-size: 14.5px; }
+                    Text { text: Data.confidence; color: Theme.text; font-family: "PM Display"; font-size: 27px; letter-spacing: -0.6px; height: 45px; vertical-alignment: center; overflow: elide; }
+                }
+                Card { pad: 16px; Gauge { } }
+            }
+        }
+        if Data.total > 0: HorizontalLayout {
+            spacing: 18px;
+            Tray {
+                horizontal-stretch: 1;
+                width: (root.width - 98px) * 0.44;
+                Head { glyph: Icons.layers; title: "What went wrong"; sub: "By type"; }
+                Card { pad: 18px; Causes { } }
+            }
+            Tray {
+                horizontal-stretch: 1;
+                Head { glyph: Icons.history; title: "Time of day"; sub: "When it goes down"; }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    vertical-stretch: 1;
+                    VerticalLayout { padding: 22px; padding-bottom: 16px; Hours { } }
+                }
+            }
+        }
+        if Data.total > 0: HorizontalLayout {
+            spacing: 18px;
+            Tray {
+                horizontal-stretch: 1;
+                width: (root.width - 98px) * 0.44;
+                Head { glyph: Icons.history; title: "Latest crashes"; sub: "Newest first"; }
+                Card { pad: 10px; gap: 4px;
+                    CrashList { rows: Data.latest; go: true; picked(i) => { Data.crash-at = i; Data.go(1); } }
+                }
+            }
+            Tray {
+                horizontal-stretch: 1;
+                Head { glyph: Icons.shield; title: "Why we think so"; sub: "From your own crash history"; }
+                Card { pad: 16px; for f in Data.findings: FindingRow { item: f; } }
+            }
+        }
+        if Data.set-aside.length > 0: Tray {
+            Head { glyph: Icons.eye; title: "Set aside"; sub: "Looks bad, but isn't the cause"; }
+            Card { pad: 16px; for t in Data.set-aside: FindingRow { item: { tone: 2, text: t, tag: "" }; } }
+        }
+        night := Night { seen: night.absolute-position.y < root.absolute-position.y + root.height; }
+        HorizontalLayout { alignment: center; Credit { } }
+    }
+}
+
+component Fact {
+    in property <string> name;
+    in property <string> value;
+    lit := Lit { width: root.width; height: root.height; }
+    VerticalLayout {
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-top: 11px;
+            padding-bottom: 11px;
+            spacing: 12px;
+            Text { text: name; color: lit.hover ? Theme.text : Theme.soft; font-size: 13.5px; }
+            Text { text: value; color: Theme.text; font-size: 13.5px; horizontal-alignment: right; horizontal-stretch: 1; overflow: elide; }
+        }
+    }
+}
+
+export component Crashes {
+    property <Crash> c: Data.crashes[Data.crash-at];
+    VerticalLayout {
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 40px;
+        padding-top: 30px;
+        padding-bottom: 30px;
+        spacing: 22px;
+        Headline { lead: Data.total > 0 ? "Every crash, newest first" : "No crashes found."; rest: Data.total > 0 ? "with what Windows managed to write down." : "Windows hasn't logged any unexpected restarts."; size: 29px; }
+        if Data.total == 0: Rectangle { vertical-stretch: 1; }
+        if Data.total > 0: HorizontalLayout {
+            spacing: 18px;
+            vertical-stretch: 1;
+            Tray {
+                width: (root.width - 98px) * 0.5;
+                Head { glyph: Icons.history; title: "Crash log"; sub: Data.since; }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    clip: true;
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 10px; gap: 4px; inset: 16px;
+                        CrashList { rows: Data.crashes; at: Data.crash-at; picked(i) => { Data.crash-at = i; } }
+                    }
+                }
+            }
+            Tray {
+                Head { glyph: c.blue ? Icons.monitor : Icons.bolt; title: c.blue ? "Blue screen" : c.title; sub: c.long-when; }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    clip: true;
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 22px; inset: 16px;
+                        VerticalLayout {
+                            spacing: 14px;
+                            if c.blue: VerticalLayout {
+                                spacing: 2px;
+                                StopCode { code: c.code; size: 42px; }
+                                Text { text: c.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
+                            }
+                            if !c.blue: Text { text: "No error code"; color: Theme.text; font-family: "PM Display"; font-size: 28px; letter-spacing: -0.6px; }
+                            Text { text: c.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
+                            VerticalLayout {
+                                Fact { name: "Last known running"; value: c.last-alive; }
+                                Fact { name: "Back on"; value: c.back-on; }
+                                if c.blue: Fact { name: "Area"; value: c.area; }
+                            }
+                            if c.docs != "": HorizontalLayout { alignment: start; Button { label: "Microsoft's page"; clicked => { Data.open-docs(c.docs); } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component FixRow {
+    in property <Fix> item;
+    in property <int> index;
+    property <bool> open: Data.fix-open == index;
+    property <bool> busy: Data.fix-busy == index;
+    Rectangle {
+        border-radius: 18px;
+        background: open || head.hover ? Theme.lift : Theme.clear;
+        animate background { duration: 150ms; }
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    check := Tap {
+                        width: 30px; height: 30px; ring: 15px;
+                        enabled: !item.verified;
+                        label: (item.done ? "Mark as not done: " : "Mark as done: ") + item.title;
+                        clicked => { Data.toggle-fix(index); }
+                        Rectangle {
+                            width: 24px; height: 24px; border-radius: 12px;
+                            background: item.done ? Theme.green : check.hover ? Theme.blue-wash : Theme.blue-wash.with-alpha(0);
+                            border-width: item.done ? 0px : 1.5px;
+                            border-color: check.hover ? Theme.blue : Theme.soft;
+                            animate background { duration: 150ms; }
+                            if item.done || check.hover: Path { width: 11px; height: 9px; viewbox-width: 11; viewbox-height: 9; stroke: item.done ? #ffffff : Theme.blue; stroke-width: 2px; stroke-line-cap: round; commands: "M1 4.8L4 7.8L10 1.2"; }
+                        }
+                    }
+                }
+                head := Tap {
+                    horizontal-stretch: 1;
+                    ring: 10px;
+                    label: item.title + (open ? ", hide steps" : ", show steps");
+                    clicked => { Data.fix-open = open ? -1 : index; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: item.title; color: item.done ? Theme.soft : Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                            Text { text: item.detail; color: Theme.soft; font-size: 13.5px; wrap: word-wrap; }
+                        }
+                        VerticalLayout { alignment: center; Text { text: item.verified ? "Already on" : open ? "Hide" : "Show me how"; color: item.verified ? Theme.green : head.hover ? Theme.text : Theme.soft; font-size: 13px; } }
+                    }
+                }
+            }
+            if open: VerticalLayout {
+                padding-left: 54px;
+                padding-right: 18px;
+                padding-bottom: 18px;
+                spacing: 9px;
+                for g[n] in item.guide: step := TouchArea { HorizontalLayout {
+                    spacing: 11px;
+                    VerticalLayout { alignment: start; Rectangle { width: 22px; height: 22px; border-radius: 11px; background: step.has-hover ? Theme.blue : Theme.pill; animate background { duration: 140ms; } Text { text: n + 1; color: step.has-hover ? #ffffff : Theme.text; font-size: 12px; } } }
+                    VerticalLayout { alignment: start; padding-top: 2px; horizontal-stretch: 1; Text { text: g; color: Theme.text; font-size: 14px; wrap: word-wrap; } }
+                } }
+                if item.note != "": Text { text: item.note; color: Theme.amber; font-size: 13.5px; wrap: word-wrap; }
+                if item.button != "": HorizontalLayout {
+                    padding-top: 5px;
+                    alignment: start;
+                    Button { look: Look.solid; enabled: !busy; arrow: !busy; label: busy ? "Waiting for Windows" : item.button; clicked => { Data.run-fix(index); } }
+                }
+            }
+        }
+    }
+}
+
+export component Fixes inherits Scroller {
+    VerticalLayout {
+        padding: 40px;
+        padding-right: 26px;
+        padding-top: 30px;
+        spacing: 22px;
+        Headline {
+            lead: Data.fixes.length > 0 ? "Work through these in order." : "Nothing to fix.";
+            rest: Data.fixes.length > 0 ? "Use the PC as normal between each one." : "Come back if your PC ever goes down.";
+            size: 29px;
+        }
+        if Data.fixes.length > 0: Tray {
+            Head { glyph: Icons.checklist; title: "Your fixes"; sub: Data.fixes-done + " of " + Data.fixes.length + " done"; }
+            Card { pad: 10px; gap: 4px; for f[i] in Data.fixes: FixRow { item: f; index: i; } }
+        }
+        Tray {
+            HorizontalLayout {
+                padding: 18px;
+                spacing: 18px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    alignment: center;
+                    Text { text: "Not getting anywhere?"; color: Theme.text; font-size: 14.5px; }
+                    Text { text: "Paste everything we know into any AI chat. It will take you through one step at a time."; color: Theme.soft; font-size: 13.5px; wrap: word-wrap; }
+                }
+                VerticalLayout { alignment: center; Button { label: Data.copied ? "Copied" : "Copy for AI"; done: Data.copied; arrow: !Data.copied; clicked => { Data.copy(); } } }
+            }
+        }
+    }
+}
+
+component CodeList {
+    property <length> each: 46px;
+    property <int> spot: -1;
+    property <int> last;
+    property <int> first: max(0, floor(-list.content-y / each));
+    list := Flickable {
+        interactive: false;
+        content-height: max(self.height, Data.codes-found * each + 6px);
+        content-width: self.width;
+        glow := Rectangle {
+            x: 0px;
+            y: last * each;
+            width: parent.width - 14px;
+            height: 42px;
+            border-radius: 13px;
+            opacity: spot >= 0 && last < Data.codes-found ? 1 : 0;
+            background: Theme.lift;
+            animate opacity { duration: 140ms; }
+        }
+        for n in ceil(list.height / each) + 1: Rectangle {
+            property <int> at: first + n;
+            property <CodeRow> item: Data.codes[at];
+            y: at * each;
+            height: each;
+            visible: at < Data.codes-found;
+            tap := Tap {
+                enabled: at < Data.codes-found;
+                ring: 13px;
+                label: "0x" + item.code + " " + item.name;
+                width: parent.width - 14px;
+                height: 42px;
+                x: 0px;
+                y: 0px;
+                changed hover => { if self.hover { last = at; spot = at; } else if spot == at { spot = -1; } }
+                clicked => { Data.pick-code(item.index); }
+                Rectangle {
+                    border-radius: 13px;
+                    background: item.index == Data.code.index ? (tap.hover ? Theme.blue-lift : Theme.blue-wash) : Theme.blue-wash.with-alpha(0);
+                    animate background { duration: 100ms; }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 14px;
+                        VerticalLayout { alignment: center; width: 92px; StopCode { code: item.code; } }
+                        Text { text: item.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+    }
+    if list.content-height > list.height: Rectangle {
+        x: root.width - 7px;
+        width: 4px;
+        border-radius: 2px;
+        height: max(36px, (root.height - 16px) * (list.height / list.content-height));
+        y: (root.height - 16px - self.height) * (-list.content-y / (list.content-height - list.height));
+        background: Theme.pill-hover;
+    }
+    public function top() { list.content-y = 0px; }
+}
+
+export component Codes {
+    VerticalLayout {
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 40px;
+        padding-top: 30px;
+        padding-bottom: 30px;
+        spacing: 22px;
+        Headline { lead: "Look up any stop code"; rest: "on this PC or someone else's."; size: 29px; }
+        HorizontalLayout {
+            spacing: 18px;
+            vertical-stretch: 1;
+            Tray {
+                width: (root.width - 98px) * 0.5;
+                Head { glyph: Icons.book; title: "Library"; sub: Data.codes-found + (Data.codes-found == 1 ? " code" : " codes"); }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    clip: true;
+                    VerticalLayout {
+                        padding: 10px;
+                        padding-bottom: 0px;
+                        padding-right: 4px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            padding-right: 14px;
+                            field := Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: Theme.lift;
+                                border-width: 1.5px;
+                                border-color: input.has-focus ? Theme.blue : over.has-hover ? Theme.pill-hover : transparent;
+                                over := TouchArea { mouse-cursor: text; clicked => { input.focus(); } }
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 10px;
+                                    VerticalLayout { alignment: center; Icon { size: 16px; glyph: Icons.search; tint: Theme.soft; } }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        clip: true;
+                                        Text { x: 0px; width: 100%; height: 100%; visible: input.text == ""; text: "Search a code or name"; color: Theme.soft; font-size: 14px; vertical-alignment: center; }
+                                        input := TextInput {
+                                            width: 100%; height: 100%;
+                                            accessible-role: text-input;
+                                            accessible-label: "Search a code or name";
+                                            color: Theme.text;
+                                            text-cursor-width: 1.5px;
+                                            selection-background-color: Theme.blue;
+                                            selection-foreground-color: #ffffff;
+                                            font-size: 14px;
+                                            vertical-alignment: center;
+                                            edited => { Data.search(self.text); rows.top(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        rows := CodeList { vertical-stretch: 1; }
+                    }
+                    if Data.codes-found == 0: Text { y: 76px; x: 24px; width: parent.width - 48px; text: "No match. Try just the last few digits."; color: Theme.soft; font-size: 14px; wrap: word-wrap; }
+                }
+            }
+            Tray {
+                Head { glyph: Icons.layers; title: Data.code.area; sub: Data.code.sub; }
+                Rectangle {
+                    background: Theme.card;
+                    border-radius: 22px;
+                    clip: true;
+                    Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 22px; inset: 16px;
+                        VerticalLayout {
+                            spacing: 12px;
+                            StopCode { code: Data.code.code; size: Data.code.code.character-count > 6 ? 32px : 42px; }
+                            Text { text: Data.code.name; color: Theme.soft; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
+                            Text { text: Data.code.summary; color: Theme.text; font-size: 14.5px; wrap: word-wrap; }
+                            VerticalLayout { for s in Data.code.steps: FindingRow { item: s; } }
+                            if Data.code.docs != "": HorizontalLayout { alignment: start; Button { label: "Microsoft's page"; clicked => { Data.open-docs(Data.code.docs); } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Handoff {
+    VerticalLayout {
+        x: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 40px;
+        padding-top: 30px;
+        padding-bottom: 30px;
+        spacing: 22px;
+        HorizontalLayout {
+            spacing: 20px;
+            Headline { horizontal-stretch: 1; lead: "Take it to any AI"; rest: "Nothing leaves this PC until you paste it."; size: 29px; }
+            VerticalLayout { alignment: end; Button { look: Look.solid; label: Data.copied ? "Copied" : "Copy for AI"; done: Data.copied; arrow: !Data.copied; clicked => { Data.copy(); } } }
+        }
+        Tray {
+            vertical-stretch: 1;
+            Head { glyph: Icons.chat; title: "What it will see"; sub: "No PC name, username or serial numbers"; }
+            Rectangle {
+                background: Theme.card;
+                border-radius: 22px;
+                clip: true;
+                Scroller { x: 0px; y: 0px; width: parent.width; height: parent.height; pad: 22px; inset: 16px;
+                    Text { text: Data.handoff; color: Theme.text; font-family: "PM Mono"; font-size: 12.5px; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

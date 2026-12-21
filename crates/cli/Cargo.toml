@@ -1,0 +1,13 @@
+[package]
+name = "postmortem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+engine = { path = "../engine" }
+collect = { path = "../collect" }
+knowledge = { path = "../knowledge" }
+diagnose = { path = "../diagnose" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = "1"

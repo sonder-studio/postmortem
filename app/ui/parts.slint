@@ -1,0 +1,344 @@
+import { Glyph, Icons } from "icons.slint";
+
+export global Theme {
+    in-out property <bool> dark: true;
+    in property <bool> motion: true;
+    pure callback words(string) -> [string];
+    callback away() -> bool;
+    out property <color> bg: dark ? #060607 : #ffffff;
+    out property <color> tray: dark ? #17181b : #f1f2f5;
+    out property <color> tray-hover: dark ? #1c1e22 : #eaecf1;
+    out property <color> edge: dark ? #ffffff1c : #0000001a;
+    out property <color> card: dark ? #0d0e10 : #fcfcfd;
+    out property <color> lift: dark ? #1b1d21 : #eff1f5;
+    out property <color> pill: dark ? #24262b : #e6e8ed;
+    out property <color> pill-hover: dark ? #30333a : #dadde4;
+    out property <color> line: dark ? #26282d : #e4e6eb;
+    out property <color> nub: dark ? #2b2e35 : #d9dce3;
+    out property <color> text: dark ? #ffffff : #08090c;
+    out property <color> soft: dark ? #9298a6 : #5d6370;
+    out property <color> blue: dark ? #6076ff : #2f45ff;
+    out property <color> blue-mid: dark ? #37427f : #b3bdff;
+    out property <color> blue-wash: dark ? #161b33 : #e9ecff;
+    out property <color> blue-lift: dark ? #1d2444 : #dde2ff;
+    out property <color> clear: lift.with-alpha(0);
+    out property <color> grey-bar: dark ? #7d8391 : #9aa0ad;
+    out property <color> green: dark ? #2fd07f : #12a45c;
+    out property <color> amber: dark ? #ffb224 : #c77700;
+}
+
+export component Icon {
+    in property <Glyph> glyph;
+    in property <brush> tint: Theme.text;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: glyph.faint;
+        fill: tint;
+        opacity: 0.45;
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: glyph.solid;
+        fill: tint;
+        fill-rule: glyph.holes ? FillRule.evenodd : FillRule.nonzero;
+    }
+}
+
+export component Arrow {
+    in property <bool> out;
+    in property <brush> tint: Theme.soft;
+    in property <bool> nudge;
+    width: 14px;
+    height: 12px;
+    Path {
+        x: nudge ? 3px : 0px;
+        y: root.out && nudge ? -2px : 0px;
+        animate x, y { duration: 160ms; easing: ease-out; }
+        width: 11px;
+        height: 11px;
+        viewbox-width: 11;
+        viewbox-height: 11;
+        stroke: tint;
+        stroke-width: 1.3px;
+        stroke-line-cap: round;
+        commands: root.out ? "M2 9L9 2M3.5 2L9 2L9 7.5" : "M1 5.5L10 5.5M6 1.5L10 5.5L6 9.5";
+    }
+}
+
+export component Tap {
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <length> ring: 12px;
+    out property <bool> hover: touch.has-hover && enabled;
+    out property <bool> pressed: touch.pressed;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    @children
+    if keys.has-focus: Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.ring;
+        border-width: 2px;
+        border-color: Theme.blue;
+    }
+}
+
+export enum Look { solid, quiet, light }
+
+export component Button inherits Tap {
+    in property <Look> look: Look.quiet;
+    in property <bool> arrow: true;
+    in property <bool> done;
+    property <color> face: look == Look.solid ? (root.hover ? Theme.blue : Theme.text)
+        : look == Look.light ? (root.hover ? #dfe4ff : #ffffff)
+        : (root.hover ? Theme.pill-hover : Theme.pill);
+    property <color> ink: look == Look.solid ? (root.hover ? #ffffff : Theme.bg) : look == Look.light ? #08090c : Theme.text;
+    ring: self.height / 2;
+    height: 40px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    opacity: root.enabled ? 1 : 0.55;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.pressed ? face.darker(20%) : face;
+        animate background { duration: 150ms; easing: ease-out; }
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: root.arrow ? 16px : 20px;
+            spacing: 8px;
+            alignment: center;
+            if done: VerticalLayout {
+                alignment: center;
+                Path { width: 11px; height: 9px; viewbox-width: 11; viewbox-height: 9; stroke: ink; stroke-width: 1.8px; stroke-line-cap: round; commands: "M1 4.8L4 7.8L10 1.2"; }
+            }
+            Text { text: root.label; color: ink; font-size: 14px; vertical-alignment: center; }
+            if root.arrow: VerticalLayout { alignment: center; Arrow { tint: ink; nudge: root.hover; } }
+        }
+    }
+}
+
+export component Tray inherits Rectangle {
+    background: touch.has-hover ? Theme.tray-hover : Theme.tray;
+    border-radius: 28px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.edge : Theme.edge.with-alpha(0);
+    animate background, border-color { duration: 220ms; }
+    touch := TouchArea {
+        VerticalLayout { padding: 6px; @children }
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <length> pad: 22px;
+    in property <length> gap;
+    background: Theme.card;
+    border-radius: 22px;
+    vertical-stretch: 1;
+    VerticalLayout { padding: root.pad; spacing: root.gap; alignment: start; @children }
+}
+
+export component Head {
+    in property <Glyph> glyph;
+    in property <string> title;
+    in property <string> sub;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 18px;
+        spacing: 9px;
+        VerticalLayout { alignment: center; Icon { glyph: root.glyph; } }
+        Text { text: title; color: Theme.text; font-size: 14.5px; vertical-alignment: center; horizontal-stretch: 0; }
+        Text { text: sub; color: Theme.soft; font-size: 13.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+    }
+}
+
+component Words {
+    in property <[string]> words;
+    in property <length> size;
+    in property <color> ink;
+    in property <float> clock;
+    in property <float> wait;
+    FlexboxLayout {
+        flex-direction: row;
+        flex-wrap: wrap;
+        spacing-horizontal: round(size * 0.2 / 1px) * 1px;
+        spacing-vertical: 0px;
+        for w[i] in words: Rectangle {
+            property <float> late: max(0, min(1, (clock - wait - i * 45) / 480));
+            property <float> on: 1 - pow(1 - late, 3);
+            width: word.preferred-width;
+            height: word.preferred-height;
+            word := Text {
+                x: 0px;
+                y: (1 - on) * size * 0.45;
+                opacity: on;
+                text: w;
+                color: ink;
+                font-family: "PM Display";
+                font-size: size;
+                letter-spacing: -0.8px;
+            }
+        }
+    }
+}
+
+export component Headline {
+    in property <string> lead;
+    in property <string> rest;
+    in property <length> size: 32px;
+    in property <color> ink: Theme.text;
+    in property <color> faint: Theme.soft;
+    property <[string]> first: Theme.words(lead);
+    property <[string]> second: Theme.words(rest);
+    property <float> clock;
+    init => { clock = 3000; }
+    animate clock { duration: Theme.motion ? 3s : 0ms; }
+    vertical-stretch: 0;
+    accessible-role: text;
+    accessible-label: lead + " " + rest;
+    VerticalLayout {
+        spacing: 2px;
+        alignment: start;
+        Words { words: first; size: root.size; ink: root.ink; clock: root.clock; }
+        Words { words: second; size: root.size; ink: faint; clock: root.clock; wait: first.length * 45 + 60; }
+    }
+}
+
+component Digit inherits Rectangle {
+    in property <int> value;
+    in property <length> size;
+    in property <duration> wait;
+    property <float> shown;
+    animate shown { duration: Theme.motion ? 1100ms : 0ms; delay: wait; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <length> line: round(size * 1.3 / 1px) * 1px;
+    init => { shown = value; }
+    changed value => { shown = value; }
+    width: round(size * 0.6 / 1px) * 1px;
+    height: line;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        y: -shown * line;
+        width: parent.width;
+        height: 10 * line;
+        for n in 10: Text {
+            x: 0px;
+            y: n * line;
+            width: parent.width;
+            height: line;
+            text: n;
+            color: Theme.text;
+            font-family: "PM Mono";
+            font-size: size;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Rolling {
+    in property <int> value;
+    in property <length> size: 34px;
+    property <int> places: value >= 1000 ? 4 : value >= 100 ? 3 : value >= 10 ? 2 : 1;
+    accessible-role: text;
+    accessible-label: value;
+    HorizontalLayout {
+        alignment: start;
+        for i in places: Digit {
+            size: root.size;
+            wait: i * 80ms;
+            value: mod(floor(value / pow(10, places - 1 - i)), 10);
+        }
+    }
+}
+
+export component StopCode {
+    in property <string> code;
+    in property <length> size: 13px;
+    HorizontalLayout {
+        alignment: start;
+        Text { text: "0x"; color: Theme.soft; font-family: "PM Mono"; font-size: root.size; }
+        Text { text: code; color: Theme.text; font-family: "PM Mono"; font-size: root.size; }
+    }
+}
+
+export component Scroller {
+    in property <length> gutter: 14px;
+    in property <length> pad;
+    in property <length> inset: 4px;
+    in property <length> gap;
+    public function top() { flick.content-y = 0px; }
+    min-height: 60px;
+    preferred-height: 100px;
+    vertical-stretch: 1;
+    flick := Flickable {
+        x: 0px;
+        width: root.width - gutter;
+        height: root.height;
+        interactive: false;
+        content-width: self.width;
+        content-height: max(self.height, column.preferred-height);
+        column := VerticalLayout {
+            width: flick.width;
+            padding: root.pad;
+            padding-right: max(0px, root.pad - 8px);
+            spacing: root.gap;
+            alignment: start;
+            @children
+        }
+    }
+    if flick.content-height > flick.height + 1px: Rectangle {
+        x: root.width - 10px;
+        width: 10px;
+        property <length> room: root.height - 2 * inset;
+        property <length> size: max(36px, room * (flick.height / flick.content-height));
+        property <length> travel: flick.content-height - flick.height;
+        property <length> from;
+        thumb := Rectangle {
+            x: 3px;
+            width: grab.has-hover || grab.pressed ? 6px : 4px;
+            y: inset + (room - size) * (-flick.content-y / travel);
+            height: size;
+            border-radius: self.width / 2;
+            background: grab.has-hover || grab.pressed ? Theme.soft : Theme.pill-hover;
+            animate background, width { duration: 140ms; }
+        }
+        grab := TouchArea {
+            y: thumb.y;
+            height: thumb.height;
+            pointer-event(e) => { if e.kind == PointerEventKind.down { from = flick.content-y; } }
+            moved => {
+                flick.content-y = min(0px, max(-travel,
+                    flick.content-y - (self.mouse-y - self.pressed-y) * (travel / max(1px, room - size))));
+            }
+        }
+    }
+}
