@@ -18,9 +18,9 @@ Finds your crashes, explains them in plain English and gives you fixes in order.
 
 <br /><br />
 
-<a href="https://github.com/kua8/postmortem/releases/download/v0.1.0/Postmortem-video.mp4"><img src="docs/video.webp" width="860" alt="Watch the 32-second video" /></a>
+https://github.com/user-attachments/assets/59590770-3a27-44ca-bcd0-42f668117fc9
 
-<sub>Watch the video (32 seconds, with sound)</sub>
+<sub>The sound starts muted.</sub>
 
 </div>
 
