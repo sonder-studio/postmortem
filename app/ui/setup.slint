@@ -1,0 +1,139 @@
+import { Theme, Tap, Button, Look, Headline, Light, Switch } from "parts.slint";
+import { Sky } from "screens.slint";
+
+component Choice inherits Tap {
+    in property <bool> on;
+    in property <string> sub;
+    ring: 16px;
+    height: 62px;
+    Rectangle {
+        border-radius: 16px;
+        background: root.pressed ? #262a3aee : root.hover ? #1e2130ee : #12141fe6;
+        border-width: 1px;
+        border-color: root.hover ? #ffffff2b : #ffffff14;
+        animate background, border-color { duration: 160ms; }
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 16px;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text { text: root.label; color: #ffffff; font-size: 14.5px; }
+                Text { text: root.sub; color: #a9afc2; font-size: 12.5px; }
+            }
+            VerticalLayout { alignment: center; Switch { on: root.on; } }
+        }
+    }
+}
+
+export component Setup inherits Window {
+    title: "Postmortem Setup";
+    icon: @image-url("../assets/logo.png");
+    no-frame: true;
+    width: 720px;
+    height: 480px;
+    background: #030308;
+    default-font-family: "PM Text";
+    default-font-size: 14px;
+
+    in property <bool> removing;
+    // 0 asks, 1 works, 2 is done, 3 went wrong.
+    in-out property <int> stage;
+    in property <string> version;
+    in property <string> installed;
+    in property <string> problem;
+    in-out property <bool> updates: true;
+    in-out property <bool> desktop: true;
+    in-out property <bool> forget;
+    callback go();
+    callback launch();
+    callback quit();
+    callback minimize();
+
+    property <float> filled: stage == 1 || stage == 2 ? 1 : 0;
+    animate filled { duration: Theme.motion ? 1300ms : 0ms; easing: cubic-bezier(0.5, 0, 0.2, 1); }
+    property <string> lead: stage == 1 ? (removing ? "Removing Postmortem." : "Installing Postmortem.")
+        : stage == 2 ? (removing ? "Postmortem is gone." : "You're all set.")
+        : stage == 3 ? "That didn't work."
+        : removing ? "Remove Postmortem?" : "Why did my PC crash?";
+    property <string> rest: stage == 1 ? "This only takes a moment."
+        : stage == 2 ? (removing ? (forget ? "Your crash history was deleted too." : "Your crash history is still on this PC.") : "Let's see what's been going on.")
+        : stage == 3 ? ""
+        : removing ? "You can install it again any time."
+        : installed == "" ? "Install Postmortem and find out."
+        : installed == version ? "Version " + version + " is already installed."
+        : "Replace version " + installed + " with " + version + ".";
+
+    Sky { x: 210px; width: 640px; seen: stage < 2; }
+    Rectangle { background: @linear-gradient(90deg, #030308 0%, #030308 34%, #030308c0 58%, #03030800 100%); }
+    WindowMoveArea { height: 90px; y: 0px; TouchArea { } }
+    lights := Rectangle {
+        x: 18px;
+        y: 16px;
+        width: 44px;
+        height: 28px;
+        property <bool> show: a.hover || b.hover;
+        a := Light { x: 0px; label: "Close"; tint: #ff5f57; show: lights.show; mark: "M1 1L5 5M5 1L1 5"; clicked => { root.quit(); } }
+        b := Light { x: 22px; label: "Minimize"; tint: #febc2e; show: lights.show; mark: "M0.6 3L5.4 3"; clicked => { root.minimize(); } }
+    }
+    Text { x: 76px; y: 22px; text: version; color: #8e94a8; font-family: "PM Mono"; font-size: 12.5px; }
+
+    Rectangle {
+        x: 44px;
+        y: 80px;
+        width: 52px;
+        height: 52px;
+        Image { width: 48px; height: 48px; source: @image-url("../assets/logo.png"); image-rendering: smooth; }
+        Rectangle { width: 50px; height: 50px; border-radius: 13px; border-width: 1px; border-color: #ffffff38; }
+    }
+    for s in [stage]: Headline {
+        x: 44px;
+        y: 156px;
+        width: 560px;
+        height: 90px;
+        lead: root.lead;
+        rest: root.rest;
+        ink: #ffffff;
+        faint: #b4bad0;
+        size: 34px;
+    }
+    if stage == 3: Text { x: 44px; y: 208px; width: 520px; height: 150px; text: problem; color: #b4bad0; font-size: 15px; wrap: char-wrap; overflow: elide; }
+    if stage == 0: HorizontalLayout {
+        x: 44px;
+        y: 276px;
+        width: 632px;
+        height: 62px;
+        spacing: 12px;
+        if !removing: Choice { label: "Keep it up to date"; sub: "Checks GitHub once a day"; on: updates; clicked => { updates = !updates; } }
+        if !removing: Choice { label: "Desktop shortcut"; sub: "It's in the Start menu either way"; on: desktop; clicked => { desktop = !desktop; } }
+        if removing: Choice { label: "Delete my crash history too"; sub: "Your ticked-off fixes and settings go with it"; on: forget; clicked => { forget = !forget; } }
+    }
+    if stage > 0 && stage < 3: Rectangle {
+        x: 44px;
+        y: 290px;
+        width: 632px;
+        height: 34px;
+        for i in 80: Rectangle {
+            property <float> lit: max(0, min(1, filled * 80 - i));
+            x: i * (632px - 3px) / 79;
+            y: (parent.height - self.height) / 2;
+            width: 3px;
+            height: 20px + 12px * lit * (1 - max(0, min(1, (filled * 80 - i - 1) / 6)));
+            border-radius: 1.5px;
+            background: #ffffff.with-alpha(0.16).mix(root.removing ? #cdd3e6 : #7488ff, 1 - lit);
+        }
+    }
+    HorizontalLayout {
+        x: 44px;
+        y: 384px;
+        height: 40px;
+        alignment: start;
+        spacing: 10px;
+        if stage == 0 || stage == 3: Button { look: Look.light; label: stage == 3 ? "Try again" : removing ? "Remove" : installed == "" ? "Install" : installed == version ? "Install again" : "Update"; clicked => { root.go(); } }
+        if stage == 0 || stage == 3: Button { look: Look.quiet; label: removing ? "Keep it" : "Not now"; arrow: false; clicked => { root.quit(); } }
+        if stage == 2 && !removing: Button { look: Look.light; label: "Open Postmortem"; clicked => { root.launch(); } }
+        if stage == 2: Button { look: removing ? Look.light : Look.quiet; label: "Close"; arrow: false; clicked => { root.quit(); } }
+    }
+}

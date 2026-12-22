@@ -47,7 +47,22 @@ Windows keeps a record of every blue screen and sudden restart, then hides it be
 
 ## Get it
 
-There's no download yet, so for now you build it yourself. You need Windows, [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+Download it from [the latest release](https://github.com/kua8/postmortem/releases/latest):
+
+| File | What it does |
+| --- | --- |
+| `Postmortem-Setup-x.y.z.exe` | Installs it for you, with no admin rights needed. |
+| `Postmortem.exe` | Runs as it is, with nothing to install. |
+
+The files aren't signed with a paid Windows certificate, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**. You can check your download against `SHA256SUMS.txt`.
+
+To remove it, open **Settings**, then **Apps**. You choose whether your crash history goes too.
+
+It has been tested on Windows 11.
+
+### Build it yourself
+
+You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
 git clone https://github.com/kua8/postmortem.git
@@ -55,11 +70,13 @@ cd postmortem
 powershell -ExecutionPolicy Bypass -File scripts/release.ps1
 ```
 
-The app is then at `target\release\Postmortem.exe`. It's a single file with nothing to install. It has been tested on Windows 11.
+The app is then at `target\release\Postmortem.exe`.
 
 ## Privacy
 
-- **No telemetry, no account, no network code.** Your history stays in `%LOCALAPPDATA%\Postmortem`.
+- **No telemetry and no account.** Your history stays in `%LOCALAPPDATA%\Postmortem`.
+- **It only goes online for updates.** With automatic updates on, it asks GitHub for the latest version about once a day. With them off, it only asks when you press **Check now**. Nothing about you or your PC is sent, though GitHub sees your IP address as it would for any download.
+- **Updates have to be signed.** The app refuses any update that wasn't signed with Postmortem's own key.
 - **No admin rights needed to scan.** It only reads the Windows event log.
 - **One system change, only if you ask.** It can turn on crash dumps, and Windows asks you first.
 - **Links open in your own browser,** and only when you click them.
@@ -102,6 +119,7 @@ cargo test -p postmortem-app -- --include-ignored
 | `crates/knowledge` | Looks up stop codes |
 | `crates/engine` | Ties them together and keeps the history |
 | `crates/cli` | The same scan from a terminal |
+| `crates/update` | Finds, checks and installs updates |
 | `rules` | Stop codes and their fixes |
 
 ## Credits

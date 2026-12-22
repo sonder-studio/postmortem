@@ -19,7 +19,9 @@ use windows::Win32::System::Registry::{
     RRF_RT_REG_DWORD,
 };
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::Win32::System::Threading::{CreateMutexW, GetExitCodeProcess, WaitForSingleObject};
+use windows::Win32::System::Threading::{
+    CreateMutexW, GetExitCodeProcess, OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+};
 use windows::Win32::UI::Shell::{
     ShellExecuteExW, ShellExecuteW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
@@ -157,7 +159,7 @@ fn allowed(url: &str) -> bool {
     })
 }
 
-pub fn open_memory_test() -> Result<(), String> {
+pub fn system_folder() -> Result<String, String> {
     let mut buffer = [0u16; MAX_PATH as usize];
     // SAFETY: the buffer's length is part of the slice.
     let len = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
@@ -165,7 +167,21 @@ pub fn open_memory_test() -> Result<(), String> {
         .get(..len)
         .filter(|d| !d.is_empty())
         .ok_or("Windows folder not found.")?;
-    open(&format!(r"{}\MdSched.exe", String::from_utf16_lossy(dir)))
+    Ok(String::from_utf16_lossy(dir))
+}
+
+pub fn open_memory_test() -> Result<(), String> {
+    open(&format!(r"{}\MdSched.exe", system_folder()?))
+}
+
+pub fn wait_for(process: u32) {
+    // SAFETY: the handle is closed once.
+    unsafe {
+        if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, process) {
+            WaitForSingleObject(handle, 10_000);
+            let _ = CloseHandle(handle);
+        }
+    }
 }
 
 pub fn ask_to_turn_on_dumps(owner: isize) -> Result<(), String> {

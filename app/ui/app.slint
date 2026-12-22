@@ -3,23 +3,10 @@ import "../assets/PMTextBold.ttf";
 import "../assets/PMDisplay.ttf";
 import "../assets/PMMono.ttf";
 import { Glyph, Icons } from "icons.slint";
-import { Theme, Icon, Tap, Button, Look, Headline } from "parts.slint";
+import { Theme, Icon, Tap, Button, Look, Headline, Light } from "parts.slint";
 import { Data, Overview, Crashes, Fixes, Codes, Handoff } from "screens.slint";
-export { Theme, Data }
-
-component Light inherits Tap {
-    in property <color> tint;
-    in property <bool> show;
-    in property <string> mark;
-    width: 22px;
-    height: 28px;
-    ring: 11px;
-    Rectangle {
-        width: 14px; height: 14px; border-radius: 7px;
-        background: root.pressed ? tint.darker(25%) : tint;
-        Path { visible: show; width: 6px; height: 6px; viewbox-width: 6; viewbox-height: 6; stroke: #00000099; stroke-width: 1.4px; stroke-line-cap: round; commands: mark; }
-    }
-}
+import { Setup } from "setup.slint";
+export { Theme, Data, Setup }
 
 component Tab inherits Tap {
     in property <bool> on;
@@ -137,6 +124,7 @@ export component App inherits Window {
     in property <bool> ready;
     in property <string> failure;
     in property <string> notice;
+    property <bool> later;
     callback scan();
     callback theme(bool);
     callback minimize();
@@ -262,6 +250,18 @@ export component App inherits Window {
                 spacing: 14px;
                 Text { text: root.notice; color: Theme.text; font-size: 13.5px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                 VerticalLayout { alignment: center; Tab { label: "Dismiss"; clicked => { root.dismiss(); } } }
+            }
+        }
+        if Data.update-ready && !later: Rectangle {
+            background: Theme.blue-wash;
+            HorizontalLayout {
+                padding: 9px;
+                padding-left: 40px;
+                padding-right: 26px;
+                spacing: 8px;
+                Text { text: Data.update-note; color: Theme.text; font-size: 13.5px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Tab { label: "Restart now"; on: true; clicked => { Data.restart(); } } }
+                VerticalLayout { alignment: center; Tab { label: "Later"; clicked => { later = true; } } }
             }
         }
         Rectangle {

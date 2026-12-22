@@ -281,4 +281,72 @@ fn draw_every_screen() {
     ui.set_screen(2);
     ui.set_notice("Couldn't save that. This is what a problem looks like.".into());
     s.shot("notice");
+    ui.set_notice("".into());
+    data.set_auto_update(true);
+    data.set_update_note(
+        "Version 0.1.1 is ready. It opens the next time you start Postmortem.".into(),
+    );
+    data.set_update_ready(true);
+    ui.set_screen(0);
+    s.settle();
+    s.wheel(-5000.);
+    s.shot("update-ready");
+}
+
+#[test]
+#[ignore = "writes pictures"]
+fn draw_the_installer() {
+    let out =
+        std::path::PathBuf::from(std::env::var("POSTMORTEM_SHOTS").expect("POSTMORTEM_SHOTS"));
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Offscreen(window.clone()))).unwrap();
+    let place = setup::Place::real().unwrap();
+    for removing in [false, true] {
+        let ui = Setup::new().unwrap();
+        prepare_setup(&ui, &place, removing);
+        ui.set_installed("".into());
+        ui.show().unwrap();
+        let mut s = Stage {
+            window: window.clone(),
+            size: (720, 480),
+            mark: Default::default(),
+            out: out.clone(),
+        };
+        s.resize(720, 480);
+        let name = if removing { "remove" } else { "setup" };
+        s.at(700., 470.);
+        s.shot(&format!("{name}-ask"));
+        s.at(100., 404.);
+        s.shot(&format!("{name}-hover"));
+        s.click(200., 306.);
+        s.shot(&format!("{name}-choice"));
+        if removing {
+            assert!(ui.get_forget());
+        } else {
+            assert!(!ui.get_updates() && ui.get_desktop());
+            s.click(550., 306.);
+            assert!(!ui.get_desktop());
+            for (installed, shot) in [("0.0.9", "setup-update"), (VERSION, "setup-again")] {
+                ui.set_installed(installed.into());
+                s.shot(shot);
+            }
+        }
+        s.at(700., 470.);
+        s.settle();
+        s.mark.set(CLOCK.load(Ordering::Relaxed));
+        ui.set_stage(1);
+        for ms in [500, 750] {
+            s.step(ms);
+            s.save(&format!("{name}-work-{ms}"), &s.draw());
+        }
+        s.settle();
+        ui.set_stage(2);
+        s.shot(&format!("{name}-done"));
+        let (drawn, _) = s.redraws(2000);
+        assert_eq!(drawn, 0, "nothing should move once it's finished");
+        ui.set_problem(r"Couldn't write to C:\Users\someone\AppData\Local\Programs\Postmortem\Postmortem.exe. Access is denied. (os error 5)".into());
+        ui.set_stage(3);
+        s.shot(&format!("{name}-failed"));
+        ui.hide().unwrap();
+    }
 }

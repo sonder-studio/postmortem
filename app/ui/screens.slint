@@ -1,5 +1,5 @@
 import { Icons } from "icons.slint";
-import { Theme, Icon, Arrow, Tap, Button, Look, Tray, Card, Head, Headline, Rolling, StopCode, Scroller } from "parts.slint";
+import { Theme, Icon, Arrow, Tap, Button, Look, Tray, Card, Head, Headline, Rolling, StopCode, Scroller, Switch } from "parts.slint";
 
 export struct Finding { tone: int, text: string, tag: string }
 export struct Day { blue: int, stops: int, caption: string, label: string, crash: int }
@@ -52,6 +52,15 @@ export global Data {
     callback pick-code(int);
     callback open-docs(string);
     callback open-author();
+    in property <string> version;
+    in property <bool> auto-update;
+    in property <bool> update-busy;
+    in property <bool> update-ready;
+    in property <bool> update-found;
+    in property <string> update-note;
+    callback set-auto-update(bool);
+    callback update();
+    callback restart();
     callback go(int);
 }
 
@@ -516,6 +525,7 @@ component Hours {
 }
 
 component Credit inherits Tap {
+    horizontal-stretch: 0;
     label: "Made with love by kua8, open GitHub";
     ring: 16px;
     clicked => { Data.open-author(); }
@@ -572,21 +582,27 @@ component Beam {
     }
 }
 
-component Night {
+export component Sky inherits Rectangle {
     in property <bool> seen;
     property <float> clock;
     property <length> pull: touch.has-hover ? (touch.mouse-x - root.width / 2) * 0.09 : 0px;
     animate pull { duration: 700ms; easing: ease-out; }
+    background: #030308;
+    clip: true;
     Timer { interval: 33ms; running: seen && Theme.motion; triggered => { if !Theme.away() { clock += 0.9; } } }
-    Rectangle {
+    touch := TouchArea { }
+    Beam { shape: @image-url("../assets/beam-left.png"); tint: #5c70be; strength: 0.5; at: 0.47; sway: 40px; wide: 1.1; phase: 0; clock: clock; pull: pull * 0.4; }
+    Beam { shape: @image-url("../assets/beam-right.png"); tint: #1c30c8; strength: 0.8; at: 0.88; sway: 60px; wide: 1.3; phase: 200; clock: clock; pull: pull * 0.7; }
+    Beam { shape: @image-url("../assets/beam-right.png"); tint: #2f45ff; strength: 0.95; at: 0.72; sway: 70px; wide: 1.5; phase: 90; clock: clock; pull: pull; }
+    Beam { shape: @image-url("../assets/beam-right.png"); tint: #cdd7ff; strength: 0.9; at: 0.6; sway: 55px; wide: 0.75; phase: 300; clock: clock; pull: pull * 1.6; }
+    @children
+}
+
+component Night {
+    in property <bool> seen;
+    Sky {
         border-radius: 28px;
-        background: #030308;
-        clip: true;
-        touch := TouchArea { }
-        Beam { shape: @image-url("../assets/beam-left.png"); tint: #5c70be; strength: 0.5; at: 0.47; sway: 40px; wide: 1.1; phase: 0; clock: clock; pull: pull * 0.4; }
-        Beam { shape: @image-url("../assets/beam-right.png"); tint: #1c30c8; strength: 0.8; at: 0.88; sway: 60px; wide: 1.3; phase: 200; clock: clock; pull: pull * 0.7; }
-        Beam { shape: @image-url("../assets/beam-right.png"); tint: #2f45ff; strength: 0.95; at: 0.72; sway: 70px; wide: 1.5; phase: 90; clock: clock; pull: pull; }
-        Beam { shape: @image-url("../assets/beam-right.png"); tint: #cdd7ff; strength: 0.9; at: 0.6; sway: 55px; wide: 0.75; phase: 300; clock: clock; pull: pull * 1.6; }
+        seen: root.seen;
         VerticalLayout {
             padding: 34px;
             spacing: 22px;
@@ -597,6 +613,47 @@ component Night {
                 Button { look: Look.light; label: Data.copied ? "Copied" : "Copy for AI"; done: Data.copied; arrow: !Data.copied; clicked => { Data.copy(); } }
                 Button { look: Look.light; label: "Read it first"; clicked => { Data.go(4); } }
             }
+        }
+    }
+}
+
+component Updates inherits Tap {
+    horizontal-stretch: 0;
+    label: "Update automatically";
+    ring: 16px;
+    accessible-checkable: true;
+    accessible-checked: Data.auto-update;
+    clicked => { Data.set-auto-update(!Data.auto-update); }
+    Rectangle {
+        border-radius: 16px;
+        background: root.hover ? Theme.lift : Theme.clear;
+        animate background { duration: 150ms; }
+        HorizontalLayout {
+            padding: 6px;
+            padding-left: 10px;
+            padding-right: 14px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Switch { on: Data.auto-update; } }
+            Text { text: root.label; color: root.hover ? Theme.text : Theme.soft; animate color { duration: 150ms; } font-size: 13px; vertical-alignment: center; }
+        }
+    }
+}
+
+component Check inherits Tap {
+    horizontal-stretch: 0;
+    label: Data.update-ready ? "Restart to update" : Data.update-found ? "Update now" : "Check now";
+    enabled: !Data.update-busy;
+    ring: 16px;
+    clicked => { if Data.update-ready { Data.restart(); } else { Data.update(); } }
+    Rectangle {
+        border-radius: 16px;
+        background: root.hover ? Theme.lift : Theme.clear;
+        animate background { duration: 150ms; }
+        HorizontalLayout {
+            padding: 8px;
+            padding-left: 12px;
+            padding-right: 12px;
+            Text { text: root.label; color: root.hover ? Theme.blue : Theme.text; animate color { duration: 150ms; } opacity: root.enabled ? 1 : 0.5; font-size: 13px; vertical-alignment: center; }
         }
     }
 }
@@ -700,7 +757,13 @@ export component Overview inherits Scroller {
             Card { pad: 10px; gap: 6px; for t in Data.set-aside: Evidence { item: { tone: 2, text: t, tag: "" }; } }
         }
         night := Night { seen: night.absolute-position.y < root.absolute-position.y + root.height; }
-        HorizontalLayout { alignment: center; Credit { } }
+        HorizontalLayout {
+            spacing: 2px;
+            Updates { }
+            Check { }
+            Text { text: Data.update-note != "" && !Data.update-ready ? Data.update-note : "Version " + Data.version; color: Theme.soft; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            Credit { }
+        }
     }
 }
 
