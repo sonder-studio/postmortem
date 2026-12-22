@@ -16,6 +16,12 @@ Finds your crashes, explains them in plain English and gives you fixes in order.
   <img src="docs/overview-light.webp" width="860" alt="Postmortem showing the likely cause, a graph of crashes and how sure it is" />
 </picture>
 
+<br /><br />
+
+<a href="https://github.com/kua8/postmortem/releases/download/v0.1.0/Postmortem-video.mp4"><img src="docs/video.webp" width="860" alt="Watch the 32-second video" /></a>
+
+<sub>Watch the video (32 seconds, with sound)</sub>
+
 </div>
 
 <br />
@@ -127,6 +133,7 @@ cargo test -p postmortem-app -- --include-ignored
 - Interface: [Slint](https://slint.dev), used under GPL-3.0
 - Icons: Solar Bold Duotone by 480 Design, CC BY 4.0, converted to path data
 - Fonts: Inter and Geist Mono, SIL Open Font License
+- Video music: Ethereal Pulse by [Surf House Productions](https://surf-house-productions.bandcamp.com), from [Free Stock Music](https://www.free-stock-music.com), CC BY 4.0, shortened and mixed
 
 ## License
 
