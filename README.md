@@ -128,6 +128,8 @@ cargo test -p postmortem-app -- --include-ignored
 | `crates/update` | Finds, checks and installs updates |
 | `rules` | Stop codes and their fixes |
 
+Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports and pull requests.
+
 ## Credits
 
 - Interface: [Slint](https://slint.dev), used under GPL-3.0
