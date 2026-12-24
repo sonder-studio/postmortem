@@ -12,7 +12,7 @@ pub type Version = [u32; 3];
 
 pub const KEY: &str = include_str!("../release.pub");
 pub const NOTE: &str = "update.txt";
-const REPO: &str = "/kua8/postmortem/releases";
+const REPO: &str = "/sonder-studio/postmortem/releases";
 const MOST: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -252,9 +252,9 @@ mod tests {
     #[test]
     #[ignore = "uses the internet"]
     fn github_answers_and_limits_hold() {
-        let page = fetch("/kua8/postmortem/raw/main/LICENSE", 64 * 1024).unwrap();
+        let page = fetch("/sonder-studio/postmortem/raw/main/LICENSE", 64 * 1024).unwrap();
         assert!(String::from_utf8_lossy(&page).contains("GNU GENERAL PUBLIC LICENSE"));
-        assert!(fetch("/kua8/postmortem/raw/main/LICENSE", 1000).is_err());
-        assert!(fetch("/kua8/postmortem/releases/download/v0/none", 1000).is_err());
+        assert!(fetch("/sonder-studio/postmortem/raw/main/LICENSE", 1000).is_err());
+        assert!(fetch("/sonder-studio/postmortem/releases/download/v0/none", 1000).is_err());
     }
 }

@@ -7,7 +7,7 @@
 **Why did my PC crash?**<br />
 Finds your crashes, explains them in plain English and gives you fixes in order.
 
-[Features](#features) &nbsp;·&nbsp; [Get it](#get-it) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [How it decides](#how-it-decides) &nbsp;·&nbsp; [Report a bug](https://github.com/kua8/postmortem/issues)
+[Features](#features) &nbsp;·&nbsp; [Get it](#get-it) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [How it decides](#how-it-decides) &nbsp;·&nbsp; [Report a bug](https://github.com/sonder-studio/postmortem/issues)
 
 <br />
 
@@ -53,7 +53,7 @@ Windows keeps a record of every blue screen and sudden restart, then hides it be
 
 ## Get it
 
-Download it from [the latest release](https://github.com/kua8/postmortem/releases/latest):
+Download it from [the latest release](https://github.com/sonder-studio/postmortem/releases/latest):
 
 | File | What it does |
 | --- | --- |
@@ -71,7 +71,7 @@ It has been tested on Windows 11.
 You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
-git clone https://github.com/kua8/postmortem.git
+git clone https://github.com/sonder-studio/postmortem.git
 cd postmortem
 powershell -ExecutionPolicy Bypass -File scripts/release.ps1
 ```

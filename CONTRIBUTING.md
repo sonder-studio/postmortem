@@ -4,7 +4,7 @@ Thanks for wanting to help. Bug reports, ideas, better fixes for a stop code and
 
 ## Before you start
 
-- **Found a bug?** Open an [issue](https://github.com/kua8/postmortem/issues/new). Say which version of Postmortem and Windows you have, what you did and what happened instead.
+- **Found a bug?** Open an [issue](https://github.com/sonder-studio/postmortem/issues/new). Say which version of Postmortem and Windows you have, what you did and what happened instead.
 - **Got a wrong or unhelpful verdict?** Include the stop code and what turned out to be the real cause. Check any text or screenshot for private details before you post it.
 - **Want to add a feature?** Open an issue first so we can agree on it before you spend time on it. Bug fixes, stop code fixes and documentation can go straight to a pull request.
 
@@ -13,7 +13,7 @@ Thanks for wanting to help. Bug reports, ideas, better fixes for a stop code and
 You need Windows, [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
-git clone https://github.com/kua8/postmortem.git
+git clone https://github.com/sonder-studio/postmortem.git
 cd postmortem
 cargo run --profile quick -p postmortem-app
 ```
