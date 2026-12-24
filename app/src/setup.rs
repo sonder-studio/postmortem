@@ -122,7 +122,10 @@ impl Place {
             ("DisplayName", "Postmortem"),
             ("DisplayVersion", version),
             ("Publisher", "kua8"),
-            ("URLInfoAbout", "https://github.com/sonder-studio/postmortem"),
+            (
+                "URLInfoAbout",
+                "https://github.com/sonder-studio/postmortem",
+            ),
             ("InstallLocation", &self.app.display().to_string()),
             ("DisplayIcon", &exe.to_string()),
             ("UninstallString", &format!("\"{exe}\" {UNINSTALL}")),
