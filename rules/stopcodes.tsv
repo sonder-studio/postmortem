@@ -344,14 +344,14 @@ FF	RESERVE_QUEUE_OVERFLOW	resources	bug-check-0xff---reserve-queue-overflow
 1CD	INVALID_CALLBACK_STACK_ADDRESS	driver	bug-check-0x1cd--invalid-callback-stack-address	
 1CE	INVALID_KERNEL_STACK_ADDRESS	driver	bug-check-0x1ce--invalid-kernel-stack-address	
 1CF	HARDWARE_WATCHDOG_TIMEOUT	processor	bug-check-0x1cf--hardware-watchdog-timeout	The whole PC stopped responding and the hardware watchdog stepped in.
-1D0	CPI_FIRMWARE_WATCHDOG_TIMEOUT	storage	bug-check-0x1d0--acpi-firmware-watchdog-timeout	
+1D0	ACPI_FIRMWARE_WATCHDOG_TIMEOUT	firmware	bug-check-0x1d0--acpi-firmware-watchdog-timeout	
 1D2	WORKER_THREAD_INVALID_STATE	driver	bug-check-0x1d2--worker-thread-invalid-state	
 1D3	WFP_INVALID_OPERATION	network	bug-check-0x1d3--wfp-invalid-operation	
 1D5	DRIVER_PNP_WATCHDOG	driver	bug-check-0x1d5--driver-pnp-watchdog	A driver took too long to start, stop or remove a device.
 1D6	WORKER_THREAD_RETURNED_WITH_NON_DEFAULT_WORKLOAD_CLASS	driver	bug-check-0x1d6--worker-thread-returned-with-non-default-workload-class	
 1D7	EFS_FATAL_ERROR	filesystem	bug-check-0x1d7--efs-fatal-error	
 1D8	UCMUCSI_FAILURE	usb	bug-check-0x1d8--ucmucsi-failure	
-1D9	HAL_IOMMU_INTERNAL_ERROR	firmware	bug-check-0x1d8--ucmucsi-failure	
+1D9	HAL_IOMMU_INTERNAL_ERROR	firmware	bug-check-0x1d9--hal-iommu-internal-error	
 1DA	HAL_BLOCKED_PROCESSOR_INTERNAL_ERROR	processor	bug-check-0x1da--hal-blocked-processor-internal-error	
 1DB	IPI_WATCHDOG_TIMEOUT	processor	bug-check-0x1db--ipi-watchdog-timeout	
 1DC	DMA_COMMON_BUFFER_VECTOR_ERROR	driver	bug-check-0x1dc--dma-common-buffer-vector-error	
