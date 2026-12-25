@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "collect"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "roxmltree 0.20.0",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "diagnose"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "collect",
@@ -1055,7 +1055,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "collect",
@@ -2314,7 +2314,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "knowledge"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3355,7 +3355,7 @@ dependencies = [
 
 [[package]]
 name = "postmortem"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "collect",
@@ -3367,7 +3367,7 @@ dependencies = [
 
 [[package]]
 name = "postmortem-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "collect",
@@ -4629,7 +4629,7 @@ checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
 
 [[package]]
 name = "update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ed25519-compact",
  "windows 0.61.3",
