@@ -27,11 +27,24 @@ pub enum Detail {
     UnexpectedShutdown {
         last_alive: Option<DateTime<Utc>>,
     },
-    HardwareError,
+    HardwareError {
+        #[serde(default)]
+        part: Part,
+    },
     GpuError,
     DiskError {
         disk: Option<u32>,
     },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    Processor,
+    Memory,
+    Device,
+    #[default]
+    Unknown,
 }
 
 impl Detail {
@@ -40,7 +53,7 @@ impl Detail {
             Detail::KernelPower { .. } => "kernel_power",
             Detail::BugCheck { .. } => "bug_check",
             Detail::UnexpectedShutdown { .. } => "unexpected_shutdown",
-            Detail::HardwareError => "hardware_error",
+            Detail::HardwareError { .. } => "hardware_error",
             Detail::GpuError => "gpu_error",
             Detail::DiskError { .. } => "disk_error",
         }
@@ -107,7 +120,14 @@ pub fn parse_xml(xml: &str) -> Result<Option<Event>> {
                 .and_then(|n| n.text())
                 .and_then(parse_last_alive),
         },
-        ("Microsoft-Windows-WHEA-Logger", _) => Detail::HardwareError,
+        ("Microsoft-Windows-WHEA-Logger", _) => Detail::HardwareError {
+            part: match id {
+                18 | 19 | 28 | 29 => Part::Processor,
+                22 | 23 | 46..=49 => Part::Memory,
+                16 | 17 | 24..=27 | 40..=45 => Part::Device,
+                _ => Part::Unknown,
+            },
+        },
         ("Display", 4101) | ("nvlddmkm", 13 | 14 | 153) => Detail::GpuError,
         ("disk", 7 | 11 | 51 | 153) => Detail::DiskError {
             disk: find("Data").and_then(|n| n.text()).and_then(parse_disk),
@@ -119,6 +139,14 @@ pub fn parse_xml(xml: &str) -> Result<Option<Event>> {
         record,
         detail,
     }))
+}
+
+// 0x1000007E is 0x7E with a flag added, and so on.
+pub fn plain(code: u32) -> u32 {
+    match code & 0xF000_0000 {
+        0x1000_0000 => code & 0x0FFF_FFFF,
+        _ => code,
+    }
 }
 
 fn parse_disk(s: &str) -> Option<u32> {
@@ -245,6 +273,31 @@ mod tests {
             Detail::DiskError { disk: Some(12) }
         );
         assert_eq!(parse_disk("nope"), None);
+    }
+
+    #[test]
+    fn hardware_faults_name_the_part() {
+        for (id, part) in [
+            (1, Part::Unknown),
+            (17, Part::Device),
+            (18, Part::Processor),
+            (19, Part::Processor),
+            (47, Part::Memory),
+        ] {
+            let e = parse_xml(&xml("Microsoft-Windows-WHEA-Logger", id, ""));
+            assert_eq!(
+                e.unwrap().unwrap().detail,
+                Detail::HardwareError { part },
+                "{id}"
+            );
+        }
+        let old = serde_json::from_str::<Detail>(r#"{"type":"hardware_error"}"#).unwrap();
+        assert_eq!(
+            old,
+            Detail::HardwareError {
+                part: Part::Unknown
+            }
+        );
     }
 
     #[test]

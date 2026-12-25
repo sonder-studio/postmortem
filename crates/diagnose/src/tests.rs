@@ -134,7 +134,7 @@ fn system_drive_errors_count_but_other_drives_do_not() {
 
 #[test]
 fn hardware_faults_and_matching_code_agree() {
-    let d = diagnose(&blue(&[0x124]), &[event(0, Detail::HardwareError)], &ctx());
+    let d = diagnose(&blue(&[0x124]), &[event(0, fault(Part::Processor))], &ctx());
     assert_eq!(
         (d.cause, d.confidence),
         (Some(Cause::Processor), Confidence::High)
@@ -176,5 +176,98 @@ fn every_step_has_a_guide_and_dumps_are_verified_when_on() {
             assert_eq!(dumps.verified, on == Some(true));
             assert_eq!(dumps.action.is_none(), on == Some(true));
         }
+    }
+}
+
+fn fault(part: Part) -> Detail {
+    Detail::HardwareError { part }
+}
+fn hardware(source: u64) -> Incident {
+    Incident {
+        params: Some([source, 1, 2, 3]),
+        ..incident(0, Some(0x124))
+    }
+}
+
+#[test]
+fn a_few_crashes_never_explain_the_rest() {
+    let mut codes = vec![0xD1; 20];
+    codes.extend([0x116, 0x116]);
+    assert_eq!(diagnose(&blue(&codes), &[], &ctx()).cause, None);
+    codes = vec![0xD1; 47];
+    codes.extend([0x1A, 0x50, 0xBE]);
+    assert_eq!(diagnose(&blue(&codes), &[], &ctx()).cause, None);
+
+    let stops: Vec<_> = (0..30).map(|d| incident(d, None)).collect();
+    let gpu = [
+        event(-21, Detail::GpuError),
+        event(1440 - 21, Detail::GpuError),
+    ];
+    assert_eq!(diagnose(&stops, &gpu, &ctx()).cause, None);
+    assert_eq!(
+        diagnose(&stops[..2], &gpu, &ctx()).cause,
+        Some(Cause::Graphics)
+    );
+}
+
+#[test]
+fn mixed_codes_still_point_to_memory() {
+    let d = diagnose(&blue(&[0x1A, 0x50, 0x3B, 0xD1, 0x1E]), &[], &ctx());
+    assert_eq!(d.cause, Some(Cause::Memory));
+}
+
+#[test]
+fn only_processor_faults_blame_the_processor() {
+    let d = diagnose(&[hardware(0)], &[], &ctx());
+    assert_eq!((d.cause, d.matching), (Some(Cause::Processor), 1));
+    for source in [2, 3, 4, 5] {
+        let d = diagnose(&[hardware(source)], &[], &ctx());
+        assert_eq!((d.cause, d.matching, d.missing.len()), (None, 0, 2));
+    }
+    for part in [Part::Device, Part::Unknown] {
+        let d = diagnose(&blue(&[0x101]), &[event(-900_000, fault(part))], &ctx());
+        assert_eq!(d.confidence, Confidence::Medium);
+        assert_eq!(d.set_aside.len(), 1);
+    }
+    let d = diagnose(
+        &blue(&[0x1A, 0x50, 0xBE]),
+        &[event(0, fault(Part::Memory))],
+        &ctx(),
+    );
+    assert_eq!(
+        (d.cause, d.confidence),
+        (Some(Cause::Memory), Confidence::High)
+    );
+}
+
+#[test]
+fn drive_errors_ask_for_a_backup_even_when_unsure() {
+    let one = [event(-22, Detail::DiskError { disk: Some(0) })];
+    let d = diagnose(&[incident(0, None)], &one, &ctx());
+    assert_eq!(d.cause, None, "one crash is never enough");
+    assert_eq!(d.steps[0].title, "Back up your files");
+    assert!(d
+        .steps
+        .iter()
+        .any(|s| s.title == "Check the drive's health"));
+
+    let lost = [event(-22, Detail::DiskError { disk: None })];
+    let d = diagnose(&[incident(0, None)], &lost, &ctx());
+    assert!(d.set_aside[0].ends_with("couldn't be identified."));
+    assert_ne!(d.steps[0].title, "Back up your files");
+}
+
+#[test]
+fn crashes_started_on_purpose_are_not_evidence() {
+    let d = diagnose(&blue(&[0x1A, 0x139, 0xE2, 0x1C8]), &[], &ctx());
+    assert_eq!((d.cause, d.blue_screens), (None, 4));
+}
+
+#[test]
+fn bios_changes_mention_the_recovery_key() {
+    let d = diagnose(&[hardware(0)], &[], &ctx());
+    for title in ["Remove any overclock", "Update the BIOS"] {
+        let s = d.steps.iter().find(|s| s.title == title).unwrap();
+        assert!(s.guide.iter().any(|g| g.contains("BitLocker")), "{title}");
     }
 }

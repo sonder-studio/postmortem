@@ -1,7 +1,7 @@
 use std::fmt::Write;
 use std::rc::Rc;
 
-use chrono::{DateTime, Local, NaiveDate, TimeDelta, Timelike, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, TimeDelta, Timelike, Utc};
 use collect::incident::{Incident, Kind};
 use diagnose::{Action, Confidence, Step};
 use engine::Report;
@@ -74,7 +74,15 @@ pub fn show(ui: &App, report: &Report, done: &[String]) {
         report
             .incidents
             .last()
-            .map(|i| format!("{total} since {}", local(i.restarted_at, "%-d %B")))
+            .map(|i| {
+                format!(
+                    "{total} since {}",
+                    since(
+                        i.restarted_at.with_timezone(&Local).date_naive(),
+                        Local::now().date_naive()
+                    )
+                )
+            })
             .unwrap_or_default()
             .into(),
     );
@@ -140,6 +148,15 @@ pub fn next_fix(steps: &[Step], done: &[String]) -> i32 {
         .map_or(-1, |n| n as i32)
 }
 
+fn since(day: NaiveDate, today: NaiveDate) -> String {
+    let format = if day.year() == today.year() {
+        "%-d %B"
+    } else {
+        "%-d %B %Y"
+    };
+    day.format(format).to_string()
+}
+
 fn crash(i: &Incident) -> Crash {
     let label = match i.kind {
         Kind::BlueScreen => "Blue screen",
@@ -177,7 +194,11 @@ fn crash(i: &Incident) -> Crash {
         summary: known
             .as_ref()
             .map_or(
-                "The PC lost power, froze or was reset. Windows had no time to record why.",
+                match i.kind {
+                    Kind::PowerButton => "The power button was held until the PC switched off. That usually means it had frozen.",
+                    Kind::DuringSleep => "The PC went down while going to sleep or waking up. Windows had no time to record why.",
+                    _ => "The PC lost power, froze or was reset. Windows had no time to record why.",
+                },
                 |k| k.summary,
             )
             .into(),
@@ -354,7 +375,7 @@ fn fits(report: &Report) -> Vec<Fit> {
             Some(Fit {
                 code: hex(code),
                 when: local(i.restarted_at, "%-d %b, %H:%M").into(),
-                fits: report.diagnosis.fits(code),
+                fits: report.diagnosis.fits(i),
                 crash: n as i32,
             })
         })
@@ -507,6 +528,14 @@ mod tests {
             params: None,
             dump_path: None,
         }
+    }
+
+    #[test]
+    fn an_older_year_is_named() {
+        let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+        let today = day("2026-12-21");
+        assert_eq!(since(day("2026-03-03"), today), "3 March");
+        assert_eq!(since(day("2024-03-03"), today), "3 March 2024");
     }
 
     #[test]

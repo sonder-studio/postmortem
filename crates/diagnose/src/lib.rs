@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use chrono::TimeDelta;
-use collect::event::{Detail, Event};
+use collect::event::{plain, Detail, Event, Part};
 use collect::incident::{Incident, Kind};
 use serde::Serialize;
 
@@ -61,19 +61,27 @@ pub struct Diagnosis {
 }
 
 impl Diagnosis {
-    pub fn fits(&self, code: u32) -> bool {
-        family(self.cause).contains(&code)
+    pub fn fits(&self, incident: &Incident) -> bool {
+        self.cause.is_some_and(|c| fits(c, incident))
     }
 }
 
-fn family(cause: Option<Cause>) -> &'static [u32] {
+fn fits(cause: Cause, incident: &Incident) -> bool {
+    let Some(code) = incident.stop_code.map(plain) else {
+        return false;
+    };
     match cause {
-        Some(Cause::Memory) => CORRUPTION,
-        Some(Cause::Graphics) => GRAPHICS,
-        Some(Cause::Storage) => STORAGE,
-        Some(Cause::Processor) => PROCESSOR,
-        None => &[],
+        Cause::Memory => CORRUPTION.contains(&code),
+        Cause::Graphics => GRAPHICS.contains(&code),
+        Cause::Storage => STORAGE.contains(&code),
+        Cause::Processor => PROCESSOR.contains(&code) && hardware_source(incident).is_none(),
     }
+}
+
+// The first parameter of 0x124 says what reported the fault. 0 and 1 are the processor.
+fn hardware_source(incident: &Incident) -> Option<u64> {
+    let source = incident.params?[0];
+    (incident.stop_code == Some(0x124) && source > 1).then_some(source)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,14 +106,22 @@ const GRAPHICS: &[u32] = &[0x116, 0x117, 0x119, 0x141];
 const STORAGE: &[u32] = &[0x24, 0x7A, 0x7B, 0x154];
 const PROCESSOR: &[u32] = &[0x101, 0x124];
 
+// Started on purpose, so they say nothing about the PC.
+const DELIBERATE: &[u32] = &[0xE2, 0x1C8, 0xDEAD_DEAD];
+const PCI_EXPRESS: u64 = 4;
+
 const JUST_BEFORE: TimeDelta = TimeDelta::minutes(10);
 
 pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diagnosis {
-    let codes: Vec<u32> = incidents.iter().filter_map(|i| i.stop_code).collect();
+    let codes: Vec<u32> = incidents
+        .iter()
+        .filter_map(|i| i.stop_code.map(plain))
+        .filter(|c| !DELIBERATE.contains(c))
+        .collect();
     let mut findings = Vec::new();
     let mut set_aside = Vec::new();
 
-    memory(&codes, &mut findings);
+    let mixed = memory(&codes, events, &mut findings);
     graphics(&codes, incidents, events, &mut findings, &mut set_aside);
     storage(
         &codes,
@@ -115,7 +131,7 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
         &mut findings,
         &mut set_aside,
     );
-    processor(&codes, events, &mut findings);
+    processor(&codes, incidents, events, &mut findings, &mut set_aside);
 
     let score = |c: Cause| {
         findings
@@ -139,7 +155,19 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
         .filter(|f| f.cause == cause && f.weight > 0)
         .map(|f| f.source)
         .collect();
-    let clear = best - second >= 2;
+    // A cause that leaves most crashes unexplained isn't the answer.
+    let explained = |i: &Incident| fits(cause, i) || log_points_to(cause, i, events, ctx);
+    let common = (cause == Cause::Memory && mixed) || {
+        let relevant = incidents
+            .iter()
+            .filter(|i| match i.stop_code {
+                Some(c) => !DELIBERATE.contains(&c),
+                None => codes.is_empty() || explained(i),
+            })
+            .count();
+        incidents.iter().filter(|i| explained(i)).count() * 2 >= relevant
+    };
+    let clear = best - second >= 2 && common;
     let confidence = if incidents.is_empty() {
         Confidence::NoCrashes
     } else if clear && best >= 5 && sources.len() >= 2 {
@@ -182,6 +210,25 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
                 }
             });
         }
+        let from = |pci: bool| {
+            incidents
+                .iter()
+                .filter_map(hardware_source)
+                .filter(|s| (*s == PCI_EXPRESS) == pci)
+                .count()
+        };
+        if from(true) > 0 {
+            missing.push(format!(
+                "{} came from a device on PCI Express, such as the graphics card, a drive or a network card. Windows didn't say which one.",
+                count(from(true), "blue screen")
+            ));
+        }
+        if from(false) > 0 {
+            missing.push(format!(
+                "{} reported a hardware fault without saying which part.",
+                count(from(false), "blue screen")
+            ));
+        }
         if sudden > 0 {
             missing.push(format!(
                 "{} left no error code. {} could share this cause, or be a power problem.",
@@ -192,12 +239,11 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
     }
 
     let (headline, detail) = words(cause, confidence);
-    let family = family(cause);
     Diagnosis {
         cause,
         confidence,
-        matching: codes.iter().filter(|c| family.contains(c)).count(),
-        blue_screens: codes.len(),
+        matching: cause.map_or(0, |c| incidents.iter().filter(|i| fits(c, i)).count()),
+        blue_screens: incidents.iter().filter(|i| i.stop_code.is_some()).count(),
         headline: headline.into(),
         detail: detail.into(),
         supports,
@@ -207,27 +253,37 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
         steps: if incidents.is_empty() {
             Vec::new()
         } else {
-            steps(cause, ctx)
+            let drive = findings.iter().any(|f| f.cause == Cause::Storage);
+            steps(cause, drive, ctx)
         },
     }
 }
 
-fn memory(codes: &[u32], out: &mut Vec<Finding>) {
-    let mut add = |weight, text: String| {
+fn memory(codes: &[u32], events: &[Event], out: &mut Vec<Finding>) -> bool {
+    let mut add = |weight, source, text: String| {
         out.push(Finding {
             cause: Cause::Memory,
             weight,
-            source: Source::StopCodes,
+            source,
             text,
         })
     };
+    let faults = faults(events, Part::Memory);
+    if faults > 0 {
+        add(
+            2,
+            Source::HardwareLog,
+            format!("Windows logged {} in your RAM.", count(faults, "fault")),
+        );
+    }
     let hits = codes.iter().filter(|c| CORRUPTION.contains(c)).count();
     if hits == 0 {
-        return;
+        return false;
     }
     // One such crash is weak evidence. Several are a pattern.
     add(
         hits.min(3) as i32,
+        Source::StopCodes,
         format!(
             "{hits} of {} reported damaged memory.",
             count(codes.len(), "blue screen")
@@ -235,9 +291,11 @@ fn memory(codes: &[u32], out: &mut Vec<Finding>) {
     );
 
     let distinct = codes.iter().collect::<BTreeSet<_>>().len();
-    if codes.len() >= 4 && distinct * 3 >= codes.len() * 2 {
+    let mixed = codes.len() >= 4 && distinct * 3 >= codes.len() * 2;
+    if mixed {
         add(
             1,
+            Source::StopCodes,
             format!(
                 "{distinct} different error codes in {}. One broken part of Windows usually repeats the same code.",
                 count(codes.len(), "crash")
@@ -246,10 +304,19 @@ fn memory(codes: &[u32], out: &mut Vec<Finding>) {
     } else if codes.len() >= 3 && distinct == 1 {
         add(
             -2,
+            Source::StopCodes,
             "Every crash has the same code, which fits a single driver better than bad memory."
                 .into(),
         );
     }
+    mixed
+}
+
+fn faults(events: &[Event], from: Part) -> usize {
+    events
+        .iter()
+        .filter(|e| e.detail == Detail::HardwareError { part: from })
+        .count()
 }
 
 fn graphics(
@@ -329,18 +396,21 @@ fn storage(
         );
     }
 
-    let on_system = |e: &&Event| matches!(e.detail, Detail::DiskError { disk: Some(d) } if Some(d) == ctx.system_disk);
     let all: Vec<&Event> = events
         .iter()
         .filter(|e| matches!(e.detail, Detail::DiskError { .. }))
         .collect();
-    let system: Vec<&Event> = all.iter().copied().filter(on_system).collect();
-    let other = all.len() - system.len();
+    let system: Vec<&Event> = all.iter().copied().filter(|e| on_system(e, ctx)).collect();
+    let unknown = all
+        .iter()
+        .filter(|e| ctx.system_disk.is_none() || e.detail == Detail::DiskError { disk: None })
+        .count();
+    let other = all.len() - system.len() - unknown;
 
     if !system.is_empty() {
         let near = crashes_after(incidents, &system);
         add(
-            if near > 0 { 3 } else { 1 },
+            (near + 1).min(4) as i32,
             Source::DiskLog,
             format!(
                 "The drive Windows runs from logged {}.",
@@ -349,21 +419,26 @@ fn storage(
         );
     }
     if other > 0 && !incidents.is_empty() {
-        set_aside.push(if ctx.system_disk.is_some() {
-            format!(
-                "{}, but not on the drive Windows runs from.",
-                count(other, "drive error")
-            )
-        } else {
-            format!(
-                "{}, on a drive that couldn't be identified.",
-                count(other, "drive error")
-            )
-        });
+        set_aside.push(format!(
+            "{}, but not on the drive Windows runs from.",
+            count(other, "drive error")
+        ));
+    }
+    if unknown > 0 && !incidents.is_empty() {
+        set_aside.push(format!(
+            "{}, on a drive that couldn't be identified.",
+            count(unknown, "drive error")
+        ));
     }
 }
 
-fn processor(codes: &[u32], events: &[Event], out: &mut Vec<Finding>) {
+fn processor(
+    codes: &[u32],
+    incidents: &[Incident],
+    events: &[Event],
+    out: &mut Vec<Finding>,
+    set_aside: &mut Vec<String>,
+) {
     let mut add = |weight, source, text| {
         out.push(Finding {
             cause: Cause::Processor,
@@ -372,7 +447,10 @@ fn processor(codes: &[u32], events: &[Event], out: &mut Vec<Finding>) {
             text,
         })
     };
-    let hits = codes.iter().filter(|c| PROCESSOR.contains(c)).count();
+    let hits = incidents
+        .iter()
+        .filter(|i| fits(Cause::Processor, i))
+        .count();
     if hits > 0 {
         add(
             (hits + 2).min(4) as i32,
@@ -383,28 +461,57 @@ fn processor(codes: &[u32], events: &[Event], out: &mut Vec<Finding>) {
             ),
         );
     }
-    let faults = events
-        .iter()
-        .filter(|e| e.detail == Detail::HardwareError)
-        .count();
-    if faults > 0 {
+    let own = faults(events, Part::Processor);
+    if own > 0 {
         add(
             2,
             Source::HardwareLog,
-            format!("Windows logged {}.", count(faults, "hardware fault")),
+            format!("Windows logged {} in the processor.", count(own, "fault")),
         );
     }
+    if incidents.is_empty() {
+        return;
+    }
+    let device = faults(events, Part::Device);
+    if device > 0 {
+        set_aside.push(format!(
+            "{} from a device on PCI Express, not from the processor or RAM.",
+            count(device, "hardware warning")
+        ));
+    }
+    let unknown = faults(events, Part::Unknown);
+    if unknown > 0 {
+        set_aside.push(format!(
+            "{}, without a word on which part.",
+            count(unknown, "hardware fault")
+        ));
+    }
+}
+
+fn on_system(e: &Event, ctx: &Context) -> bool {
+    matches!(e.detail, Detail::DiskError { disk: Some(d) } if Some(d) == ctx.system_disk)
+}
+
+fn log_points_to(cause: Cause, incident: &Incident, events: &[Event], ctx: &Context) -> bool {
+    events.iter().any(|e| {
+        just_before(incident, e)
+            && match cause {
+                Cause::Graphics => e.detail == Detail::GpuError,
+                Cause::Storage => on_system(e, ctx),
+                Cause::Memory | Cause::Processor => false,
+            }
+    })
+}
+
+fn just_before(incident: &Incident, e: &Event) -> bool {
+    let from = incident.last_alive.unwrap_or(incident.restarted_at) - JUST_BEFORE;
+    e.time >= from && e.time <= incident.restarted_at
 }
 
 fn crashes_after(incidents: &[Incident], errors: &[&Event]) -> usize {
     incidents
         .iter()
-        .filter(|i| {
-            let from = i.last_alive.unwrap_or(i.restarted_at) - JUST_BEFORE;
-            errors
-                .iter()
-                .any(|e| e.time >= from && e.time <= i.restarted_at)
-        })
+        .filter(|i| errors.iter().any(|e| just_before(i, e)))
         .count()
 }
 
@@ -445,7 +552,7 @@ fn words(cause: Option<Cause>, confidence: Confidence) -> (&'static str, &'stati
     }
 }
 
-fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
+fn steps(cause: Option<Cause>, drive: bool, ctx: &Context) -> Vec<Step> {
     let step = |title: &str, detail: &str, guide: &[&str]| Step {
         title: title.into(),
         detail: detail.into(),
@@ -453,10 +560,22 @@ fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
         action: None,
         verified: false,
     };
+    let drive_health = || {
+        step(
+            "Check the drive's health",
+            "Drives often give a warning before they fail.",
+            &[
+                "Find your drive's brand in Device Manager, under Disk drives.",
+                "Download the health tool from that brand's own site.",
+                "If it shows warnings or errors, replace the drive soon.",
+            ],
+        )
+    };
     let bios = "Restart the PC and keep tapping Delete or F2 until the BIOS opens.";
+    let key = "Have your BitLocker recovery key ready, from aka.ms/myrecoverykey. Windows may ask for it after this.";
     let mut out = Vec::new();
 
-    if cause == Some(Cause::Storage) {
+    if drive {
         out.push(step(
             "Back up your files",
             "Do this before anything else.",
@@ -493,6 +612,10 @@ fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
                 &["This is already on. If you only just changed it, restart the PC once."],
             )
         });
+    }
+
+    if drive && cause != Some(Cause::Storage) {
+        out.push(drive_health());
     }
 
     match cause {
@@ -533,11 +656,7 @@ fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
             ]),
         ]),
         Some(Cause::Storage) => out.extend([
-            step("Check the drive's health", "Drives often give a warning before they fail.", &[
-                "Find your drive's brand in Device Manager, under Disk drives.",
-                "Download the health tool from that brand's own site.",
-                "If it shows warnings or errors, replace the drive soon.",
-            ]),
+            drive_health(),
             step("Reseat the drive", "A loose connection looks just like a bad drive.", &[
                 "Shut down, switch off the power supply and unplug the PC.",
                 "Take the drive out and push it back in firmly.",
@@ -546,9 +665,11 @@ fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
         ]),
         Some(Cause::Processor) => out.extend([
             step("Remove any overclock", "Default settings rule out the most common cause.", &[
+                key,
                 bios,
-                "Take a photo of any settings you've changed.",
+                "Take a photo of any settings you've changed, and of the storage mode (AHCI, RAID or VMD).",
                 "Choose Load Optimized Defaults, then save and exit.",
+                "If Windows doesn't start, set the storage mode back to what it was.",
             ]),
             step("Check temperatures under load", "Overheating makes a processor fail or shut down.", &[
                 "Open a temperature tool, such as HWiNFO.",
@@ -557,6 +678,7 @@ fn steps(cause: Option<Cause>, ctx: &Context) -> Vec<Step> {
             ]),
             step("Update the BIOS", "Updates often fix processor and memory stability.", &[
                 "Find your exact motherboard model on its maker's support page.",
+                key,
                 "Follow their own steps for updating.",
                 "Don't turn the PC off while it updates.",
             ]),

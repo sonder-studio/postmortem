@@ -82,7 +82,9 @@ impl Store {
         let mut new = 0;
         for e in events {
             new += tx.execute(
-                "INSERT OR IGNORE INTO events (time_us, record, kind, detail) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO events (time_us, record, kind, detail) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (time_us, record, kind) DO UPDATE SET detail = excluded.detail
+                 WHERE detail != excluded.detail",
                 params![
                     e.time.timestamp_micros(),
                     e.record,
@@ -210,6 +212,24 @@ mod tests {
         assert!(Store::open(&path).is_err());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_rescan_fills_in_what_an_older_version_missed() {
+        use crate::event::Part;
+        let e = Event {
+            time: chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+            record: 1,
+            detail: Detail::HardwareError { part: Part::Device },
+        };
+        let mut s = Store::in_memory().unwrap();
+        s.0.execute(
+            "INSERT INTO events VALUES (1800000000000000, 1, 'hardware_error', '{\"type\":\"hardware_error\"}')",
+            [],
+        )
+        .unwrap();
+        s.add(std::slice::from_ref(&e)).unwrap();
+        assert_eq!(s.events().unwrap(), [e]);
     }
 
     #[test]
