@@ -224,11 +224,13 @@ fn only_processor_faults_blame_the_processor() {
         let d = diagnose(&[hardware(source)], &[], &ctx());
         assert_eq!((d.cause, d.matching, d.missing.len()), (None, 0, 2));
     }
-    for part in [Part::Device, Part::Unknown] {
+    for (part, aside) in [(Part::Device, 1), (Part::Unknown, 0)] {
         let d = diagnose(&blue(&[0x101]), &[event(-900_000, fault(part))], &ctx());
         assert_eq!(d.confidence, Confidence::Medium);
-        assert_eq!(d.set_aside.len(), 1);
+        assert_eq!((d.set_aside.len(), d.missing.len()), (aside, 2 - aside));
     }
+    let d = diagnose(&[hardware(4)], &[event(0, fault(Part::Device))], &ctx());
+    assert_eq!((d.set_aside.len(), d.missing.len()), (0, 3));
     let d = diagnose(
         &blue(&[0x1A, 0x50, 0xBE]),
         &[event(0, fault(Part::Memory))],

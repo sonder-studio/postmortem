@@ -408,7 +408,7 @@ component Flatline {
 component Causes {
     property <int> spot: -1;
     property <float> grow;
-    property <int> marks: floor(max(80px, self.width - 274px) / 7px);
+    property <int> marks: floor(max(80px, self.width - 304px) / 7px);
     property <length> each: self.height / max(1, Data.causes.length);
     init => { grow = 1; }
     animate grow { duration: Theme.motion ? 1200ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }

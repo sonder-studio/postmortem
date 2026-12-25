@@ -131,7 +131,7 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
         &mut findings,
         &mut set_aside,
     );
-    processor(&codes, incidents, events, &mut findings, &mut set_aside);
+    processor(&codes, incidents, events, &mut findings);
 
     let score = |c: Cause| {
         findings
@@ -221,6 +221,26 @@ pub fn diagnose(incidents: &[Incident], events: &[Event], ctx: &Context) -> Diag
             missing.push(format!(
                 "{} came from a device on PCI Express, such as the graphics card, a drive or a network card. Windows didn't say which one.",
                 count(from(true), "blue screen")
+            ));
+        }
+        let device = faults(events, Part::Device);
+        if device > 0 {
+            let text = format!(
+                "{} from a device on PCI Express, not from the processor or RAM.",
+                count(device, "hardware warning")
+            );
+            // Only set aside when no crash came from there.
+            if from(true) > 0 {
+                missing.push(text);
+            } else {
+                set_aside.push(text);
+            }
+        }
+        let unknown = faults(events, Part::Unknown);
+        if unknown > 0 {
+            missing.push(format!(
+                "Windows logged {} without saying which part.",
+                count(unknown, "hardware fault")
             ));
         }
         if from(false) > 0 {
@@ -432,13 +452,7 @@ fn storage(
     }
 }
 
-fn processor(
-    codes: &[u32],
-    incidents: &[Incident],
-    events: &[Event],
-    out: &mut Vec<Finding>,
-    set_aside: &mut Vec<String>,
-) {
+fn processor(codes: &[u32], incidents: &[Incident], events: &[Event], out: &mut Vec<Finding>) {
     let mut add = |weight, source, text| {
         out.push(Finding {
             cause: Cause::Processor,
@@ -468,23 +482,6 @@ fn processor(
             Source::HardwareLog,
             format!("Windows logged {} in the processor.", count(own, "fault")),
         );
-    }
-    if incidents.is_empty() {
-        return;
-    }
-    let device = faults(events, Part::Device);
-    if device > 0 {
-        set_aside.push(format!(
-            "{} from a device on PCI Express, not from the processor or RAM.",
-            count(device, "hardware warning")
-        ));
-    }
-    let unknown = faults(events, Part::Unknown);
-    if unknown > 0 {
-        set_aside.push(format!(
-            "{}, without a word on which part.",
-            count(unknown, "hardware fault")
-        ));
     }
 }
 
