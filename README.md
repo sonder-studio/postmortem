@@ -7,6 +7,10 @@
 **Why did my PC crash?**<br />
 Finds your crashes, explains them in plain English and gives you fixes in order.
 
+**For Windows**
+
+<a href="https://github.com/sonder-studio/postmortem/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/download-dark.webp" /><source media="(prefers-color-scheme: light)" srcset="docs/buttons/download-light.webp" /><img src="docs/buttons/download-dark.webp" width="127" height="48" alt="Download" /></picture></a>
+
 [Features](#features) &nbsp;·&nbsp; [Get it](#get-it) &nbsp;·&nbsp; [Privacy](#privacy) &nbsp;·&nbsp; [How it decides](#how-it-decides) &nbsp;·&nbsp; [Report a bug](https://github.com/sonder-studio/postmortem/issues)
 
 <br />
@@ -145,6 +149,6 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports and pull req
 
 <div align="center">
 
-Made with ❤️ by [kua8](https://github.com/kua8)
+Made with ❤️ by [kua8](https://github.com/kua8) at [Sonder Studio](https://madebysonder.eu)
 
 </div>
