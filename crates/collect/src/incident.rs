@@ -1,7 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 
-use crate::event::{Detail, Event};
+use crate::event::{plain, Detail, Event};
 
 // Events this close together can describe the same restart.
 const WINDOW: TimeDelta = TimeDelta::minutes(5);
@@ -58,10 +58,20 @@ impl<'a> Group<'a> {
         // Two different stop codes are two different crashes.
         match (&e.detail, self.power.map(|p| &p.detail)) {
             (Detail::BugCheck { code, .. }, Some(Detail::KernelPower { code: other, .. })) => {
-                *other == 0 || code == other
+                *other == 0 || plain(*code) == plain(*other)
             }
             _ => true,
         }
+    }
+
+    fn same_crash(&self, e: &Event) -> bool {
+        matches!(
+            (&e.detail, self.power.map(|p| &p.detail)),
+            (
+                Detail::BugCheck { code, params, .. },
+                Some(Detail::KernelPower { code: other, params: same, .. }),
+            ) if plain(*code) == plain(*other) && params == same
+        )
     }
 
     fn finish(self) -> Incident {
@@ -127,6 +137,16 @@ pub fn merge(events: &[Event]) -> Vec<Incident> {
     let mut groups: Vec<Group> = Vec::new();
     for e in sorted {
         let seeds = matches!(e.detail, Detail::KernelPower { .. });
+        // Saving a big dump can delay its report well past the window.
+        let late = groups
+            .iter_mut()
+            .filter(|g| !seeds && g.power.is_some_and(|p| p.time <= e.time))
+            .max_by_key(|g| g.power.map(|p| p.time))
+            .filter(|g| g.check.is_none() && g.same_crash(e));
+        if let Some(g) = late {
+            g.check = Some(e);
+            continue;
+        }
         let nearest = groups
             .iter_mut()
             .filter(|_| !seeds)
@@ -225,6 +245,27 @@ mod tests {
     #[test]
     fn different_codes_never_merge() {
         assert_eq!(merge(&[power(0, 0x1a), check(5, 0x3b)]).len(), 2);
+    }
+
+    #[test]
+    fn flagged_codes_merge() {
+        assert_eq!(merge(&[power(0, 0x7e), check(5, 0x1000_007e)]).len(), 1);
+    }
+
+    #[test]
+    fn a_late_report_joins_its_own_crash_only() {
+        let mut first = power(0, 0x1a);
+        if let Detail::KernelPower { params, .. } = &mut first.detail {
+            *params = [1, 2, 3, 4];
+        }
+        let got = merge(&[first.clone(), check(1200, 0x1a)]);
+        assert_eq!((got.len(), got[0].restarted_at), (1, at(0)));
+        assert!(got[0].dump_path.is_some());
+        assert_eq!(
+            merge(&[first.clone(), power(600, 0), check(1200, 0x1a)]).len(),
+            3
+        );
+        assert_eq!(merge(&[first, check(1200, 0x3b)]).len(), 2);
     }
 
     #[test]
