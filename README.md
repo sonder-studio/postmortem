@@ -22,7 +22,7 @@ Finds your crashes, explains them in plain English and gives you fixes in order.
 
 <br /><br />
 
-https://github.com/user-attachments/assets/59590770-3a27-44ca-bcd0-42f668117fc9
+https://github.com/user-attachments/assets/25190b4c-e74d-43c0-b9c6-45fabc4a6c55
 
 <sub>The sound starts muted.</sub>
 
