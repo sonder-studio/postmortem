@@ -75,6 +75,10 @@ fn finish(ui: &App, result: Result<Report, String>, asked: bool) {
             ui.set_failure("".into());
             ui.set_notice(match &report.history_problem {
                 Some(p) => format!("This scan worked, but it couldn't be saved. {p}").into(),
+                None if report.unreadable > 0 => {
+                    "Part of the Windows event log couldn't be read, so a crash may be missing."
+                        .into()
+                }
                 None => "".into(),
             });
             with(|s| {
