@@ -61,6 +61,12 @@ impl Place {
         self.app.join(EXE)
     }
 
+    // An updated app keeps running from its old file, which now has another name.
+    fn ours(&self, path: &Path) -> bool {
+        let exe = self.exe();
+        path == exe || path == exe.with_extension("old")
+    }
+
     pub fn installed(&self) -> Option<String> {
         self.exe().exists().then(|| self.value("DisplayVersion"))?
     }
@@ -167,13 +173,10 @@ impl Place {
     pub fn uninstall(&self, forget: bool) -> Result<Option<PathBuf>, String> {
         let exe = self.exe();
         let mut leftover = None;
-        if exe.exists() {
-            let away = std::env::temp_dir().join(format!("Postmortem-{}.old", std::process::id()));
-            if std::fs::remove_file(&exe).is_err() {
-                std::fs::rename(&exe, &away)
-                    .map_err(|e| format!("Couldn't remove {}. {e}", exe.display()))?;
-                leftover = Some(away);
-            }
+        if exe.exists() && std::fs::remove_file(&exe).is_err() {
+            let away = move_away(&exe, &std::env::temp_dir())
+                .map_err(|e| format!("Couldn't remove {}. {e}", exe.display()))?;
+            leftover = Some(away);
         }
         update::tidy(&exe);
         let _ = std::fs::remove_dir(&self.app);
@@ -183,7 +186,12 @@ impl Place {
         // SAFETY: a static hive and a string that outlives the call.
         let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&self.key)) };
         if forget {
-            for name in ["history.db", "history.db-wal", "history.db-shm"] {
+            for name in [
+                "history.db",
+                "history.db-journal",
+                "history.db-wal",
+                "history.db-shm",
+            ] {
                 match std::fs::remove_file(self.data.join(name)) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                         return Err(format!(
@@ -192,6 +200,12 @@ impl Place {
                     }
                     _ => {}
                 }
+            }
+            let copies = std::fs::read_dir(&self.data).into_iter().flatten();
+            for copy in copies.flatten().filter(|c| damaged_copy(&c.file_name())) {
+                std::fs::remove_file(copy.path()).map_err(|e| {
+                    format!("The app is gone, but a damaged copy of your history couldn't be deleted. {e}")
+                })?;
             }
             let _ = std::fs::remove_dir(&self.data);
         }
@@ -220,7 +234,7 @@ impl Place {
                     &mut len,
                 );
                 let path = PathBuf::from(String::from_utf16_lossy(&path[..len as usize]));
-                if named.is_ok() && path == self.exe() && id != std::process::id() {
+                if named.is_ok() && self.ours(&path) && id != std::process::id() {
                     let _ = PostMessageW(Some(HWND(found.0)), WM_CLOSE, WPARAM(0), LPARAM(0));
                     asked.push(process);
                 } else {
@@ -233,6 +247,26 @@ impl Place {
             }
         }
     }
+}
+
+fn damaged_copy(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with("history.damaged-") && name.ends_with(".db")
+}
+
+// A running exe can only be renamed within its own drive, and the temp folder may be on another.
+fn move_away(exe: &Path, temp: &Path) -> std::io::Result<PathBuf> {
+    let name = format!("Postmortem-{}.old", std::process::id());
+    let away = temp.join(&name);
+    if std::fs::rename(exe, &away).is_ok() {
+        return Ok(away);
+    }
+    let away = exe
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(temp)
+        .join(name);
+    std::fs::rename(exe, &away).map(|()| away)
 }
 
 fn shortcut(link: &Path, target: &Path) -> Result<(), String> {
@@ -324,10 +358,35 @@ mod tests {
         place.install(b"one", "1.0.0", true).unwrap();
         std::fs::write(place.app.join("notes.txt"), "mine").unwrap();
         std::fs::write(place.data.join("history.db"), "gone").unwrap();
+        std::fs::write(
+            place.data.join("history.damaged-20260101-000000000.db"),
+            "gone",
+        )
+        .unwrap();
         std::fs::write(place.data.join("photo.jpg"), "mine").unwrap();
         place.uninstall(true).unwrap();
         assert!(!place.exe().exists() && !place.data.join("history.db").exists());
+        assert_eq!(std::fs::read_dir(&place.data).unwrap().count(), 1);
         assert!(place.app.join("notes.txt").exists() && place.data.join("photo.jpg").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_exe_that_cannot_reach_the_temp_folder_still_moves() {
+        let (place, root) = trial("away");
+        place.install(b"one", "1.0.0", false).unwrap();
+        let away = move_away(&place.exe(), &root.join("missing")).unwrap();
+        assert!(!place.exe().exists() && away.parent() == Some(root.as_path()));
+        assert_eq!(std::fs::read(&away).unwrap(), b"one");
+        place.uninstall(true).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_updated_app_that_still_runs_is_found() {
+        let (place, root) = trial("ours");
+        assert!(place.ours(&place.exe()) && place.ours(&place.app.join("Postmortem.old")));
+        assert!(!place.ours(&root.join("Postmortem.exe")));
         std::fs::remove_dir_all(root).unwrap();
     }
 
