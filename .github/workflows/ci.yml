@@ -25,7 +25,7 @@ jobs:
   build:
     needs: vouch
     name: Build and test on Windows
-    runs-on: windows-2025
+    runs-on: ${{ github.actor == 'kua8' && github.triggering_actor == 'kua8' && !github.event.pull_request.head.repo.fork && 'blacksmith-4vcpu-windows-2025' || 'windows-2025' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
